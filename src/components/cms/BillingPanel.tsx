@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
+import { formatDateTimeIN } from '@/lib/format-date';
 
 type LineItem = { name: string; qty: number; rate: number };
 
@@ -326,7 +327,7 @@ export default function BillingPanel({
 
       {isPaid && payment!.paidAt && (
         <p className="text-xs text-emerald-600">
-          Paid on {new Date(payment!.paidAt).toLocaleString('en-IN')}
+          Paid on {formatDateTimeIN(payment!.paidAt)}
         </p>
       )}
 

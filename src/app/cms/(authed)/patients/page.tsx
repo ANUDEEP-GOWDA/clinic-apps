@@ -1,5 +1,6 @@
 import Link from 'next/link';
 import { ssrTenant } from '@/lib/ssr-tenant';
+import { formatDateTime } from '@/lib/format-date';
 
 export const dynamic = 'force-dynamic';
 
@@ -91,7 +92,7 @@ export default async function PatientsPage({
                         <span className="capitalize font-medium">{c.type}</span>
                         <span className="ml-2 text-slate-500">{c.doctor.name}</span>
                         <span className="ml-2">
-                          {c.slotDatetime ? new Date(c.slotDatetime).toLocaleString() : '—'}
+                          {c.slotDatetime ? formatDateTime(c.slotDatetime) : '—'}
                         </span>
                         <span className="ml-2 text-xs text-slate-500">({c.state})</span>
                       </Link>

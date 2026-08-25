@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
+import { formatDateIN } from '@/lib/format-date';
 
 type PaymentItem = {
   id: number;
@@ -126,7 +127,7 @@ export default function PaymentList() {
                       </span>
                     </td>
                     <td className="px-4 py-3 text-slate-500 text-xs whitespace-nowrap">
-                      {new Date(p.createdAt).toLocaleDateString('en-IN')}
+                      {formatDateIN(p.createdAt)}
                     </td>
                     <td className="px-4 py-3">
                       {p.card?.id && (

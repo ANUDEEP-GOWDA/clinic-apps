@@ -1,0 +1,379 @@
+diff --git a/src/app/cms/(authed)/audit/page.tsx b/src/app/cms/(authed)/audit/page.tsx
+index babb55c..9e1bfc3 100644
+--- a/src/app/cms/(authed)/audit/page.tsx
++++ b/src/app/cms/(authed)/audit/page.tsx
+@@ -1,4 +1,5 @@
+ import { ssrTenant } from '@/lib/ssr-tenant';
++import { formatDateTime } from '@/lib/format-date';
+ 
+ export const dynamic = 'force-dynamic';
+ 
+@@ -48,7 +49,7 @@ export default async function AuditPage({
+               rows.map((r:any) => (
+                 <tr key={r.id} className="border-t border-slate-100">
+                   <td className="p-3 whitespace-nowrap">
+-                    {r.createdAt.toLocaleString()}
++                    {formatDateTime(r.createdAt)}
+                   </td>
+                   <td className="p-3">{r.userId ?? '—'}</td>
+                   <td className="p-3 font-mono text-xs">{r.action}</td>
+diff --git a/src/app/cms/(authed)/cards/[id]/page.tsx b/src/app/cms/(authed)/cards/[id]/page.tsx
+index 4333506..cd38a17 100644
+--- a/src/app/cms/(authed)/cards/[id]/page.tsx
++++ b/src/app/cms/(authed)/cards/[id]/page.tsx
+@@ -2,6 +2,7 @@ import Link from 'next/link';
+ import { notFound } from 'next/navigation';
+ import { ssrTenant } from '@/lib/ssr-tenant';
+ import { env } from '@/lib/env';
++import { formatDateTime, formatDate } from '@/lib/format-date';
+ import RequestCardView from '@/components/cms/RequestCardView';
+ import AppointmentCardView from '@/components/cms/AppointmentCardView';
+ import ConsultationCardView from '@/components/cms/ConsultationCardView';
+@@ -95,7 +96,7 @@ export default async function CardDetailPage({
+               card.events.map((e) => (
+                 <li key={e.id} className="text-slate-700">
+                   <span className="text-slate-400 text-xs">
+-                    {e.createdAt.toLocaleString()}
++                    {formatDateTime(e.createdAt)}
+                   </span>{' '}
+                   — {e.fromType ?? '·'} → {e.toType ?? '·'}{' '}
+                   {e.fromState && e.toState ? `(${e.fromState} → ${e.toState})` : ''}
+@@ -133,7 +134,7 @@ export default async function CardDetailPage({
+                 <li key={o.id}>
+                   <Link href={`/cms/cards/${o.id}`} className="hover:underline">
+                     <span className="capitalize">{o.type}</span> · {o.doctor.name} ·{' '}
+-                    {o.slotDatetime ? new Date(o.slotDatetime).toLocaleDateString() : '—'}{' '}
++                    {o.slotDatetime ? formatDate(o.slotDatetime) : '—'}{' '}
+                     <span className="text-xs text-slate-500">({o.state})</span>
+                   </Link>
+                 </li>
+diff --git a/src/app/cms/(authed)/patients/page.tsx b/src/app/cms/(authed)/patients/page.tsx
+index 5ff5a3b..0a9d29c 100644
+--- a/src/app/cms/(authed)/patients/page.tsx
++++ b/src/app/cms/(authed)/patients/page.tsx
+@@ -1,5 +1,6 @@
+ import Link from 'next/link';
+ import { ssrTenant } from '@/lib/ssr-tenant';
++import { formatDateTime } from '@/lib/format-date';
+ 
+ export const dynamic = 'force-dynamic';
+ 
+@@ -91,7 +92,7 @@ export default async function PatientsPage({
+                         <span className="capitalize font-medium">{c.type}</span>
+                         <span className="ml-2 text-slate-500">{c.doctor.name}</span>
+                         <span className="ml-2">
+-                          {c.slotDatetime ? new Date(c.slotDatetime).toLocaleString() : '—'}
++                          {c.slotDatetime ? formatDateTime(c.slotDatetime) : '—'}
+                         </span>
+                         <span className="ml-2 text-xs text-slate-500">({c.state})</span>
+                       </Link>
+diff --git a/src/components/cms/AppointmentCardView.tsx b/src/components/cms/AppointmentCardView.tsx
+index 6542d64..b7fc4c3 100644
+--- a/src/components/cms/AppointmentCardView.tsx
++++ b/src/components/cms/AppointmentCardView.tsx
+@@ -3,17 +3,14 @@
+ import { useState } from 'react';
+ import { useRouter } from 'next/navigation';
+ import type { CardViewModel } from './card-view-types';
++import { formatDateTime } from '@/lib/format-date';
+ 
+ export default function AppointmentCardView({ card }: { card: CardViewModel }) {
+   const router = useRouter();
+   const [busy, setBusy] = useState(false);
+   const [error, setError] = useState<string | null>(null);
+ 
+-  const slotLabel = card.slotDatetime
+-    ? new Date(card.slotDatetime).toLocaleString('en-US', {
+-        weekday: 'long', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit',
+-      })
+-    : '—';
++  const slotLabel = card.slotDatetime ? formatDateTime(card.slotDatetime) : '—';
+ 
+   async function action(body: Record<string, unknown>) {
+     setBusy(true);
+@@ -58,7 +55,7 @@ export default function AppointmentCardView({ card }: { card: CardViewModel }) {
+           <dd>
+             {card.patientConfirmedAt ? (
+               <span className="text-emerald-700">
+-                Yes · {new Date(card.patientConfirmedAt).toLocaleString()}
++                Yes · {formatDateTime(card.patientConfirmedAt)}
+               </span>
+             ) : (
+               <span className="text-slate-400">Pending</span>
+diff --git a/src/components/cms/BackupPanel.tsx b/src/components/cms/BackupPanel.tsx
+index 711495a..7d1a29d 100644
+--- a/src/components/cms/BackupPanel.tsx
++++ b/src/components/cms/BackupPanel.tsx
+@@ -2,6 +2,7 @@
+ 
+ import { useState } from 'react';
+ import { useRouter } from 'next/navigation';
++import { formatDateTime } from '@/lib/format-date';
+ 
+ type LastStatus = { action: string; createdAt: string; payload: string } | null;
+ 
+@@ -45,7 +46,7 @@ export default function BackupPanel({ lastStatus }: { lastStatus: LastStatus })
+                 {lastStatus.action}
+               </span>
+             </div>
+-            <div className="text-slate-500">{new Date(lastStatus.createdAt).toLocaleString()}</div>
++            <div className="text-slate-500">{formatDateTime(lastStatus.createdAt)}</div>
+           </div>
+         ) : (
+           <p className="text-sm text-slate-500">No backups have run yet.</p>
+diff --git a/src/components/cms/BillingPanel.tsx b/src/components/cms/BillingPanel.tsx
+index b973bc0..24b0258 100644
+--- a/src/components/cms/BillingPanel.tsx
++++ b/src/components/cms/BillingPanel.tsx
+@@ -1,6 +1,7 @@
+ 'use client';
+ 
+ import { useEffect, useRef, useState } from 'react';
++import { formatDateTimeIN } from '@/lib/format-date';
+ 
+ type LineItem = { name: string; qty: number; rate: number };
+ 
+@@ -326,7 +327,7 @@ export default function BillingPanel({
+ 
+       {isPaid && payment!.paidAt && (
+         <p className="text-xs text-emerald-600">
+-          Paid on {new Date(payment!.paidAt).toLocaleString('en-IN')}
++          Paid on {formatDateTimeIN(payment!.paidAt)}
+         </p>
+       )}
+ 
+diff --git a/src/components/cms/CardBoard.tsx b/src/components/cms/CardBoard.tsx
+index c18ab65..ddbd150 100644
+--- a/src/components/cms/CardBoard.tsx
++++ b/src/components/cms/CardBoard.tsx
+@@ -2,6 +2,7 @@
+ 
+ import Link from 'next/link';
+ import { useMemo, useState } from 'react';
++import { formatDateTime } from '@/lib/format-date';
+ 
+ type CardLite = {
+   id: number;
+@@ -103,15 +104,7 @@ function Column({ title, cards, accent }: { title: string; cards: CardLite[]; ac
+ }
+ 
+ function CardItem({ card }: { card: CardLite }) {
+-  const when = card.slotDatetime
+-    ? new Date(card.slotDatetime).toLocaleString('en-US', {
+-        weekday: 'short',
+-        month: 'short',
+-        day: 'numeric',
+-        hour: 'numeric',
+-        minute: '2-digit',
+-      })
+-    : '—';
++  const when = card.slotDatetime ? formatDateTime(card.slotDatetime) : '—';
+   return (
+     <Link
+       href={`/cms/cards/${card.id}`}
+diff --git a/src/components/cms/ConsultationCardView.tsx b/src/components/cms/ConsultationCardView.tsx
+index 7c54bb4..a050906 100644
+--- a/src/components/cms/ConsultationCardView.tsx
++++ b/src/components/cms/ConsultationCardView.tsx
+@@ -3,6 +3,7 @@
+ import { useState } from 'react';
+ import { useRouter } from 'next/navigation';
+ import type { CardViewModel } from './card-view-types';
++import { formatDateTime } from '@/lib/format-date';
+ 
+ type Props = {
+   card: CardViewModel;
+@@ -106,7 +107,7 @@ export default function ConsultationCardView({ card, consultation, attachments }
+         <h2 className="text-lg font-semibold">Consultation</h2>
+         <p className="text-sm text-slate-500">
+           {card.patient.name} · {card.doctor.name} ·{' '}
+-          {card.slotDatetime ? new Date(card.slotDatetime).toLocaleString() : '—'}
++          {card.slotDatetime ? formatDateTime(card.slotDatetime) : '—'}
+         </p>
+       </div>
+ 
+diff --git a/src/components/cms/DailyCalendar.tsx b/src/components/cms/DailyCalendar.tsx
+index b854d28..2934ccf 100644
+--- a/src/components/cms/DailyCalendar.tsx
++++ b/src/components/cms/DailyCalendar.tsx
+@@ -3,6 +3,7 @@
+ import { useRouter } from 'next/navigation';
+ import Link from 'next/link';
+ import { useState } from 'react';
++import { formatDate, formatTime } from '@/lib/format-date';
+ 
+ type Doctor = {
+   id: number;
+@@ -170,9 +171,7 @@ export default function DailyCalendar({ doctors, doctorId, date, dayData }: Prop
+       <div className="grid lg:grid-cols-3 gap-4">
+         <div className="lg:col-span-2 bg-white border border-slate-100 rounded-2xl p-5">
+           <h2 className="font-medium mb-3">
+-            {new Date(date).toLocaleDateString('en-US', {
+-              weekday: 'long', month: 'long', day: 'numeric',
+-            })}
++            {formatDate(new Date(date))}
+           </h2>
+           {dayData.schedules.length === 0 ? (
+             <p className="text-sm text-slate-500">No working hours configured for this day.</p>
+@@ -200,7 +199,7 @@ export default function DailyCalendar({ doctors, doctorId, date, dayData }: Prop
+                       className="block text-sm rounded-xl border border-slate-100 px-3 py-2 hover:bg-slate-50"
+                     >
+                       <span className="font-medium">
+-                        {t.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })}
++                        {formatTime(t)}
+                       </span>
+                       <span className="ml-2">{c.patientName}</span>
+                       <span className="ml-2 text-xs text-slate-500 capitalize">({c.type})</span>
+diff --git a/src/components/cms/PaymentList.tsx b/src/components/cms/PaymentList.tsx
+index ff7258d..a73e0b8 100644
+--- a/src/components/cms/PaymentList.tsx
++++ b/src/components/cms/PaymentList.tsx
+@@ -2,6 +2,7 @@
+ 
+ import { useEffect, useState } from 'react';
+ import Link from 'next/link';
++import { formatDateIN } from '@/lib/format-date';
+ 
+ type PaymentItem = {
+   id: number;
+@@ -126,7 +127,7 @@ export default function PaymentList() {
+                       </span>
+                     </td>
+                     <td className="px-4 py-3 text-slate-500 text-xs whitespace-nowrap">
+-                      {new Date(p.createdAt).toLocaleDateString('en-IN')}
++                      {formatDateIN(p.createdAt)}
+                     </td>
+                     <td className="px-4 py-3">
+                       {p.card?.id && (
+diff --git a/src/components/cms/RequestCardView.tsx b/src/components/cms/RequestCardView.tsx
+index cfda461..5aae554 100644
+--- a/src/components/cms/RequestCardView.tsx
++++ b/src/components/cms/RequestCardView.tsx
+@@ -3,6 +3,7 @@
+ import { useState } from 'react';
+ import { useRouter } from 'next/navigation';
+ import type { CardViewModel } from './card-view-types';
++import { formatDateTime } from '@/lib/format-date';
+ 
+ export default function RequestCardView({ card }: { card: CardViewModel }) {
+   const router = useRouter();
+@@ -12,11 +13,7 @@ export default function RequestCardView({ card }: { card: CardViewModel }) {
+   const [busy, setBusy] = useState(false);
+   const [error, setError] = useState<string | null>(null);
+ 
+-  const slotLabel = card.slotDatetime
+-    ? new Date(card.slotDatetime).toLocaleString('en-US', {
+-        weekday: 'long', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit',
+-      })
+-    : '—';
++  const slotLabel = card.slotDatetime ? formatDateTime(card.slotDatetime) : '—';
+ 
+   async function action(body: Record<string, unknown>) {
+     setBusy(true);
+diff --git a/src/components/public/BookingForm.tsx b/src/components/public/BookingForm.tsx
+index 9377f70..9785394 100644
+--- a/src/components/public/BookingForm.tsx
++++ b/src/components/public/BookingForm.tsx
+@@ -1,6 +1,7 @@
+ 'use client';
+ 
+ import { useEffect, useMemo, useState } from 'react';
++import { formatDate, formatTime } from '@/lib/format-date';
+ 
+ type Doctor = {
+   id: number;
+@@ -40,11 +41,7 @@ export default function BookingForm({
+       const d = new Date(today);
+       d.setDate(today.getDate() + i);
+       const value = isoDate(d);
+-      const label = d.toLocaleDateString('en-US', {
+-        weekday: 'short',
+-        month: 'short',
+-        day: 'numeric',
+-      });
++      const label = formatDate(d);
+       out.push({ value, label });
+     }
+     return out;
+@@ -163,7 +160,7 @@ export default function BookingForm({
+           <div className="grid grid-cols-3 sm:grid-cols-4 gap-2">
+             {slots.map((s) => {
+               const t = new Date(s.datetime);
+-              const label = t.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
++              const label = formatTime(t);
+               const sel = selectedSlot === s.datetime;
+               return (
+                 <button
+diff --git a/src/lib/format-date.ts b/src/lib/format-date.ts
+new file mode 100644
+index 0000000..8837a8e
+--- /dev/null
++++ b/src/lib/format-date.ts
+@@ -0,0 +1,67 @@
++/**
++ * Date/time formatting, pinned to Asia/Kolkata (IST).
++ *
++ * Why this exists:
++ *   `date.toLocaleString()` without an explicit `timeZone` uses the
++ *   *runtime's* local timezone. In a Next.js app that's rendered on both
++ *   server and client, that's two different runtimes — the server
++ *   (container, usually UTC) and the browser (whatever the visitor's OS
++ *   is set to). Same Date object, two different rendered strings, and
++ *   React's hydration throws:
++ *     "Text content does not match server-rendered HTML"
++ *
++ *   Beyond the React warning, it's also just wrong for this app: a clinic
++ *   in India scheduling a 2:45 PM appointment wants EVERY viewer — the
++ *   doctor's dashboard, the patient's confirmation page, a WhatsApp
++ *   reminder — to agree it's 2:45 PM IST. Appointment time is a fact about
++ *   the clinic, not a preference of whoever happens to be looking at the
++ *   screen right now.
++ *
++ * Use these instead of calling toLocaleString/toLocaleDateString/
++ * toLocaleTimeString directly anywhere a Date crosses the server/client
++ * boundary (which in a Next.js app is effectively everywhere).
++ */
++
++const IST = 'Asia/Kolkata';
++
++export function formatDateTime(d: Date | string): string {
++  const date = typeof d === 'string' ? new Date(d) : d;
++  return date.toLocaleString('en-US', {
++    timeZone: IST,
++    weekday: 'short',
++    month: 'short',
++    day: 'numeric',
++    hour: 'numeric',
++    minute: '2-digit',
++  });
++}
++
++export function formatDate(d: Date | string): string {
++  const date = typeof d === 'string' ? new Date(d) : d;
++  return date.toLocaleDateString('en-US', {
++    timeZone: IST,
++    weekday: 'short',
++    month: 'short',
++    day: 'numeric',
++  });
++}
++
++export function formatTime(d: Date | string): string {
++  const date = typeof d === 'string' ? new Date(d) : d;
++  return date.toLocaleTimeString('en-US', {
++    timeZone: IST,
++    hour: 'numeric',
++    minute: '2-digit',
++  });
++}
++
++/** For ₹ amount + "paid on" style timestamps, includes the date only, en-IN locale. */
++export function formatDateIN(d: Date | string): string {
++  const date = typeof d === 'string' ? new Date(d) : d;
++  return date.toLocaleDateString('en-IN', { timeZone: IST });
++}
++
++export function formatDateTimeIN(d: Date | string): string {
++  const date = typeof d === 'string' ? new Date(d) : d;
++  return date.toLocaleString('en-IN', { timeZone: IST });
++}

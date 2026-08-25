@@ -2,6 +2,7 @@ import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { ssrTenant } from '@/lib/ssr-tenant';
 import { env } from '@/lib/env';
+import { formatDateTime, formatDate } from '@/lib/format-date';
 import RequestCardView from '@/components/cms/RequestCardView';
 import AppointmentCardView from '@/components/cms/AppointmentCardView';
 import ConsultationCardView from '@/components/cms/ConsultationCardView';
@@ -95,7 +96,7 @@ export default async function CardDetailPage({
               card.events.map((e) => (
                 <li key={e.id} className="text-slate-700">
                   <span className="text-slate-400 text-xs">
-                    {e.createdAt.toLocaleString()}
+                    {formatDateTime(e.createdAt)}
                   </span>{' '}
                   — {e.fromType ?? '·'} → {e.toType ?? '·'}{' '}
                   {e.fromState && e.toState ? `(${e.fromState} → ${e.toState})` : ''}
@@ -133,7 +134,7 @@ export default async function CardDetailPage({
                 <li key={o.id}>
                   <Link href={`/cms/cards/${o.id}`} className="hover:underline">
                     <span className="capitalize">{o.type}</span> · {o.doctor.name} ·{' '}
-                    {o.slotDatetime ? new Date(o.slotDatetime).toLocaleDateString() : '—'}{' '}
+                    {o.slotDatetime ? formatDate(o.slotDatetime) : '—'}{' '}
                     <span className="text-xs text-slate-500">({o.state})</span>
                   </Link>
                 </li>

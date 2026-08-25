@@ -3,6 +3,7 @@
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { useState } from 'react';
+import { formatDate, formatTime } from '@/lib/format-date';
 
 type Doctor = {
   id: number;
@@ -170,9 +171,7 @@ export default function DailyCalendar({ doctors, doctorId, date, dayData }: Prop
       <div className="grid lg:grid-cols-3 gap-4">
         <div className="lg:col-span-2 bg-white border border-slate-100 rounded-2xl p-5">
           <h2 className="font-medium mb-3">
-            {new Date(date).toLocaleDateString('en-US', {
-              weekday: 'long', month: 'long', day: 'numeric',
-            })}
+            {formatDate(new Date(date))}
           </h2>
           {dayData.schedules.length === 0 ? (
             <p className="text-sm text-slate-500">No working hours configured for this day.</p>
@@ -200,7 +199,7 @@ export default function DailyCalendar({ doctors, doctorId, date, dayData }: Prop
                       className="block text-sm rounded-xl border border-slate-100 px-3 py-2 hover:bg-slate-50"
                     >
                       <span className="font-medium">
-                        {t.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })}
+                        {formatTime(t)}
                       </span>
                       <span className="ml-2">{c.patientName}</span>
                       <span className="ml-2 text-xs text-slate-500 capitalize">({c.type})</span>
