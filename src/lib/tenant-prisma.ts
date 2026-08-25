@@ -138,6 +138,23 @@ function withClinic(where: any, clinicId: number) {
   return { AND: [rest, { clinicId }] };
 }
 
+// update/upsert/delete take a WhereUniqueInput, not a general WhereInput —
+// Prisma's generated unique-input types don't include `AND` (only a couple
+// of models even expose OR/NOT there), so wrapping in `{ AND: [...] }` like
+// withClinic() does above throws a validation error at runtime even though
+// the shape "looks" fine ("needs at least one of `id` or `publicId`").
+// findUnique below already works around this by re-routing through
+// findFirst; update/upsert/delete can't do that (they mutate), so instead
+// we flatten clinicId alongside the caller's unique selector. Prisma's
+// "extended where unique input" support allows non-unique filter fields
+// to sit next to the unique one — if the row exists but belongs to a
+// different clinic, Prisma throws P2025 (not found) rather than silently
+// operating cross-tenant, which is exactly the isolation guarantee we want.
+function withClinicUnique(where: any, clinicId: number) {
+  const { clinicId: _drop, ...rest } = where ?? {};
+  return { ...rest, clinicId };
+}
+
 function wrapDelegate(delegate: PrismaDelegate, clinicId: number): ScopedDelegate {
   return {
     findMany: (args = {}) =>
@@ -171,17 +188,17 @@ function wrapDelegate(delegate: PrismaDelegate, clinicId: number): ScopedDelegat
       return delegate.createMany({ ...args, data });
     },
     update: (args) =>
-      delegate.update({ ...args, where: withClinic(args.where, clinicId) }),
+      delegate.update({ ...args, where: withClinicUnique(args.where, clinicId) }),
     updateMany: (args) =>
       delegate.updateMany({ ...args, where: withClinic(args.where, clinicId) }),
     upsert: (args) =>
       delegate.upsert({
         ...args,
-        where: withClinic(args.where, clinicId),
+        where: withClinicUnique(args.where, clinicId),
         create: { ...(args.create ?? {}), clinicId },
       }),
     delete: (args) =>
-      delegate.delete({ ...args, where: withClinic(args.where, clinicId) }),
+      delegate.delete({ ...args, where: withClinicUnique(args.where, clinicId) }),
     deleteMany: (args = {}) =>
       delegate.deleteMany({ ...args, where: withClinic(args.where, clinicId) }),
   };
