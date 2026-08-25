@@ -21,7 +21,8 @@ dist/
 .env.development.local
 .env.test.local
 .env.production.local
-.env.example
+# NOTE: .env.example is intentionally NOT ignored — it's a template with no
+# real secrets and the README instructs new deploys to `cp .env.example .env`.
 
 # Local file storage (dev driver writes here)
 uploads/

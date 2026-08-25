@@ -3,6 +3,7 @@ import { prisma } from '@/lib/db';
 import { resolveClinicForPublicRequest } from '@/lib/tenant';
 import { check, clientKey } from '@/lib/rate-limit';
 import { withIdempotency } from '@/lib/idempotency';
+import { normalizePhone } from '@/lib/phone';
 import { log } from '@/lib/log';
 
 export const runtime = 'nodejs';
@@ -66,8 +67,9 @@ export async function POST(req: NextRequest) {
       if (!svc) return { ok: false as const, error: 'service_not_found' };
     }
 
-    const phone = body.patient.phone.trim();
+    const phone = normalizePhone(body.patient.phone);
     const name = body.patient.name.trim();
+    if (!phone) return { ok: false as const, error: 'invalid_phone' };
 
     // Patient is unique per (clinic, phone). Upsert.
     const patient = await prisma.patient.upsert({
@@ -76,30 +78,61 @@ export async function POST(req: NextRequest) {
       create: { clinicId: clinic.id, name, phone },
     });
 
-    const card = await prisma.card.create({
-      data: {
+    // Guard against double-booking: reject if this doctor already has a
+    // live (request/appointment, active) card at the exact same slot.
+    // This is a best-effort check, not a hard guarantee — two requests
+    // landing in the same instant can both pass it (classic check-then-act
+    // race). The `20260824000000_unique_active_slot` migration adds a
+    // partial unique index at the DB level, which is what actually closes
+    // the race; this check just gives most callers a clean error instead
+    // of a raw constraint-violation 500.
+    const conflict = await prisma.card.findFirst({
+      where: {
         clinicId: clinic.id,
-        patientId: patient.id,
         doctorId: body.doctorId,
-        serviceId: body.serviceId ?? null,
-        type: 'request',
-        state: 'active',
-        reasonForVisit: (body.reasonForVisit ?? '').slice(0, 1000),
         slotDatetime: slotDate,
-        durationMin: body.durationMin || doctor.consultationDurationMin || 15,
-        events: {
-          create: {
-            clinicId: clinic.id,
-            fromType: null,
-            toType: 'request',
-            fromState: null,
-            toState: 'active',
-            payload: { source: 'public_booking' },
+        state: 'active',
+        type: { in: ['request', 'appointment'] },
+      },
+      select: { id: true },
+    });
+    if (conflict) return { ok: false as const, error: 'slot_taken' };
+
+    let card;
+    try {
+      card = await prisma.card.create({
+        data: {
+          clinicId: clinic.id,
+          patientId: patient.id,
+          doctorId: body.doctorId,
+          serviceId: body.serviceId ?? null,
+          type: 'request',
+          state: 'active',
+          reasonForVisit: (body.reasonForVisit ?? '').slice(0, 1000),
+          slotDatetime: slotDate,
+          durationMin: body.durationMin || doctor.consultationDurationMin || 15,
+          events: {
+            create: {
+              clinicId: clinic.id,
+              fromType: null,
+              toType: 'request',
+              fromState: null,
+              toState: 'active',
+              payload: { source: 'public_booking' },
+            },
           },
         },
-      },
-      select: { id: true, publicId: true },
-    });
+        select: { id: true, publicId: true },
+      });
+    } catch (e) {
+      // P2010/23505-style unique violation from the DB-level partial index
+      // (see migration) — the rare case where two requests raced past the
+      // findFirst check above. Treat identically to the app-level check.
+      if (String((e as { code?: string }).code) === 'P2002') {
+        return { ok: false as const, error: 'slot_taken' };
+      }
+      throw e;
+    }
 
     log.info('booking.created', {
       clinicId: clinic.id,

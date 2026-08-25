@@ -18,6 +18,7 @@
 import { prisma } from './db';
 import { env } from './env';
 import { log } from './log';
+import { normalizePhone } from './phone';
 
 type SendResult = { ok: true; waMessageId?: string } | { ok: false; error: string };
 
@@ -27,10 +28,6 @@ function endpoint(): { url: string; token: string } | null {
     url: `https://graph.facebook.com/v20.0/${env.META_WHATSAPP_PHONE_NUMBER_ID}/messages`,
     token: env.META_WHATSAPP_TOKEN,
   };
-}
-
-function normalizePhone(phone: string): string {
-  return phone.replace(/[^\d+]/g, '');
 }
 
 async function rawSend(body: Record<string, unknown>): Promise<SendResult> {
@@ -68,6 +65,9 @@ export async function sendTemplate(opts: {
   patientId?: number;
   cardId?: number;
 }): Promise<SendResult> {
+  const to = normalizePhone(opts.phone);
+  if (!to) return { ok: false, error: 'invalid_phone' };
+
   const lang = opts.language ?? 'en_US';
   const components: Array<Record<string, unknown>> = [];
 
@@ -88,7 +88,7 @@ export async function sendTemplate(opts: {
 
   const result = await rawSend({
     messaging_product: 'whatsapp',
-    to: normalizePhone(opts.phone),
+    to,
     type: 'template',
     template: {
       name: opts.templateName,
@@ -121,9 +121,12 @@ export async function sendText(opts: {
   patientId?: number;
   cardId?: number;
 }): Promise<SendResult> {
+  const to = normalizePhone(opts.phone);
+  if (!to) return { ok: false, error: 'invalid_phone' };
+
   const result = await rawSend({
     messaging_product: 'whatsapp',
-    to: normalizePhone(opts.phone),
+    to,
     type: 'text',
     text: { body: opts.text },
   });
