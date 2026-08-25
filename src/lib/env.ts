@@ -36,6 +36,9 @@ type EnvSchema = {
   RAZORPAY_KEY_ID?: string;
   RAZORPAY_KEY_SECRET?: string;
   RAZORPAY_WEBHOOK_SECRET?: string;
+
+  // Chatbot (optional — widget shows a "not configured" state if unset)
+  ANTHROPIC_API_KEY?: string;
 };
 
 function required(name: string, value: string | undefined, minLen = 1): string {
@@ -85,6 +88,7 @@ function loadEnv(): EnvSchema {
       RAZORPAY_KEY_ID: envSource.RAZORPAY_KEY_ID,
       RAZORPAY_KEY_SECRET: envSource.RAZORPAY_KEY_SECRET,
       RAZORPAY_WEBHOOK_SECRET: envSource.RAZORPAY_WEBHOOK_SECRET,
+      ANTHROPIC_API_KEY: envSource.ANTHROPIC_API_KEY,
     } as EnvSchema;
   }
 
@@ -111,6 +115,7 @@ function loadEnv(): EnvSchema {
     RAZORPAY_KEY_ID: optional(envSource.RAZORPAY_KEY_ID),
     RAZORPAY_KEY_SECRET: optional(envSource.RAZORPAY_KEY_SECRET),
     RAZORPAY_WEBHOOK_SECRET: optional(envSource.RAZORPAY_WEBHOOK_SECRET),
+    ANTHROPIC_API_KEY: optional(envSource.ANTHROPIC_API_KEY),
   };
 
   return validatedEnv;

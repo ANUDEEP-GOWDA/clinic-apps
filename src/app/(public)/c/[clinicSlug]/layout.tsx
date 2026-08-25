@@ -4,6 +4,7 @@ import { notFound } from 'next/navigation';
 import { getPublicSnapshot } from '@/lib/content';
 import { buildMetadata, buildJsonLd } from '@/lib/seo';
 import { parseTheme, themeToCssVars } from '@/lib/theme';
+import ChatWidget from '@/components/public/ChatWidget';
 
 export async function generateMetadata({
   params,
@@ -38,6 +39,7 @@ export default async function PublicLayout({
         dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }}
       />
       {children}
+      <ChatWidget clinicSlug={params.clinicSlug} />
     </>
   );
 }
