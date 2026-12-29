@@ -349,9 +349,9 @@ function Section({ title, children }: { title: string; children: React.ReactNode
 
 function Field({ label, full, children }: { label: string; full?: boolean; children: React.ReactNode }) {
   return (
-    <label className={`block ${full ? 'sm:col-span-2' : ''}`}>
+    <div className={`block ${full ? 'sm:col-span-2' : ''}`}>
       <span className="block text-xs text-slate-500 mb-1">{label}</span>
       {children}
-    </label>
+    </div>
   );
 }

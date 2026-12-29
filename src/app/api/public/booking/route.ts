@@ -4,6 +4,7 @@ import { resolveClinicForPublicRequest } from '@/lib/tenant';
 import { check, clientKey } from '@/lib/rate-limit';
 import { withIdempotency } from '@/lib/idempotency';
 import { log } from '@/lib/log';
+import { getFreeSlots } from '@/lib/slots';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -58,6 +59,19 @@ export async function POST(req: NextRequest) {
       where: { id: body.doctorId, clinicId: clinic.id, active: true },
     });
     if (!doctor) return { ok: false as const, error: 'doctor_not_found' };
+
+    const settings = await prisma.settings.findUnique({
+      where: { clinicId: clinic.id },
+      select: { timezone: true },
+    });
+    const freeSlots = await getFreeSlots({
+      clinicId: clinic.id,
+      doctorId: body.doctorId,
+      date: slotDate,
+      timezone: settings?.timezone || 'Asia/Kolkata',
+    });
+    const slotIsFree = freeSlots.some((slot) => slot.datetime === slotDate.toISOString());
+    if (!slotIsFree) return { ok: false as const, error: 'slot_unavailable' };
 
     if (body.serviceId) {
       const svc = await prisma.service.findFirst({

@@ -319,9 +319,9 @@ function Section({ title, children }: { title: string; children: React.ReactNode
 
 function Field({ label, children }: { label: string; children: React.ReactNode }) {
   return (
-    <label className="block">
+    <div className="block">
       <span className="block text-xs text-slate-500 mb-1">{label}</span>
       {children}
-    </label>
+    </div>
   );
 }

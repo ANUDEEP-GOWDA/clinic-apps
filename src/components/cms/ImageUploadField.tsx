@@ -31,11 +31,12 @@ export default function ImageUploadField({
         media?: { url: string };
         error?: string;
       };
-      if (!res.ok || !data.ok || !data.media?.url) {
+      const mediaUrl = data.media?.url;
+      if (!res.ok || !mediaUrl) {
         setError(data.error || 'Upload failed.');
         return;
       }
-      onChange(data.media.url);
+      onChange(mediaUrl);
     } catch {
       setError('Upload failed.');
     } finally {

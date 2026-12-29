@@ -31,6 +31,7 @@ export const POST = handler({ action: 'media.upload' }, async (ctx, req) => {
   await ctx.audit('media.uploaded', 'Media', created.id, { filename: file.name });
 
   return ctx.ok({
+    ok: true,
     media: {
       id: created.id,
       filename: created.filename,
