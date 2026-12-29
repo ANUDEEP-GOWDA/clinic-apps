@@ -28,6 +28,9 @@ type Initial = {
   customDomain: string | null;
   clinicSlug: string;
   customDomainCnameTarget: string;
+  whatsappPhoneNumberId: string;
+  whatsappAccessTokenConfigured: boolean;
+  whatsappVerifyTokenConfigured: boolean;
 };
 
 const DAY_LABELS: Record<DayKey, string> = {
@@ -47,6 +50,8 @@ export default function SettingsEditor({ initial }: { initial: Initial }) {
   >(null);
   const [uploading, setUploading] = useState<Record<string, boolean>>({});
   const [copied, setCopied] = useState(false);
+  const [whatsappAccessToken, setWhatsappAccessToken] = useState('');
+  const [whatsappVerifyToken, setWhatsappVerifyToken] = useState('');
 
   function set<K extends keyof Initial>(k: K, v: Initial[K]) {
     setS((p) => ({ ...p, [k]: v }));
@@ -108,6 +113,9 @@ export default function SettingsEditor({ initial }: { initial: Initial }) {
           ...s,
           workingHours: stringifyWorkingHours(wh),
           customDomain: domain.trim().toLowerCase() || null,
+          whatsappPhoneNumberId: s.whatsappPhoneNumberId,
+          whatsappAccessToken,
+          whatsappVerifyToken,
         }),
       });
       const j = (await res.json()) as { ok?: boolean; error?: string };
@@ -202,6 +210,42 @@ export default function SettingsEditor({ initial }: { initial: Initial }) {
             </div>
           )}
         </div>
+      </Section>
+
+      <Section title="WhatsApp Configuration">
+        <div className="grid sm:grid-cols-2 gap-3">
+          <Field label="Phone Number ID" full>
+            <input
+              className="input"
+              value={s.whatsappPhoneNumberId}
+              onChange={(e) => set('whatsappPhoneNumberId', e.target.value)}
+              placeholder="Meta WhatsApp Phone Number ID"
+            />
+          </Field>
+          <Field label="Access Token" full>
+            <input
+              className="input"
+              type="password"
+              value={whatsappAccessToken}
+              onChange={(e) => setWhatsappAccessToken(e.target.value)}
+              placeholder={s.whatsappAccessTokenConfigured ? 'Configured — enter a new token to replace it' : 'Meta permanent access token'}
+              autoComplete="off"
+            />
+          </Field>
+          <Field label="Webhook Verify Token" full>
+            <input
+              className="input"
+              type="password"
+              value={whatsappVerifyToken}
+              onChange={(e) => setWhatsappVerifyToken(e.target.value)}
+              placeholder={s.whatsappVerifyTokenConfigured ? 'Configured — enter a new token to replace it' : 'Choose a webhook verification token'}
+              autoComplete="off"
+            />
+          </Field>
+        </div>
+        <p className="text-xs text-slate-500">
+          Tokens are encrypted at rest and are never returned to this page. Leave a token blank to keep the saved value.
+        </p>
       </Section>
 
       <Section title="Clinic">

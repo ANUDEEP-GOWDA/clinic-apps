@@ -10,7 +10,13 @@ export default async function SettingsPage() {
     tdb.settings.findFirst(),
     tdb.raw.clinic.findUnique({
       where: { id: session.clinicId },
-      select: { slug: true, customDomain: true },
+      select: {
+        slug: true,
+        customDomain: true,
+        whatsappPhoneNumberId: true,
+        whatsappAccessToken: true,
+        whatsappVerifyToken: true,
+      },
     }),
   ]);
 
@@ -44,6 +50,9 @@ export default async function SettingsPage() {
           customDomain: clinic?.customDomain ?? null,
           clinicSlug: clinic?.slug ?? '',
           customDomainCnameTarget: getCustomDomainCnameTarget(),
+          whatsappPhoneNumberId: clinic?.whatsappPhoneNumberId ?? '',
+          whatsappAccessTokenConfigured: !!clinic?.whatsappAccessToken,
+          whatsappVerifyTokenConfigured: !!clinic?.whatsappVerifyToken,
         }}
       />
     </div>
