@@ -10,6 +10,7 @@ type EnvSchema = {
   DATABASE_URL: string;
   SESSION_SECRET: string;
   APP_URL: string;
+  CUSTOM_DOMAIN_CNAME_TARGET?: string;
   NODE_ENV: 'development' | 'production' | 'test';
 
   // Storage
@@ -72,6 +73,7 @@ function loadEnv(): EnvSchema {
       DATABASE_URL: envSource.DATABASE_URL || 'postgresql://placeholder:5432/db',
       SESSION_SECRET: envSource.SESSION_SECRET || 'placeholder_secret_at_least_32_chars_long',
       APP_URL: envSource.APP_URL || 'http://localhost:3000',
+      CUSTOM_DOMAIN_CNAME_TARGET: envSource.CUSTOM_DOMAIN_CNAME_TARGET,
       NODE_ENV: NODE_ENV,
       STORAGE_DRIVER: STORAGE_DRIVER,
       STORAGE_LOCAL_DIR: envSource.STORAGE_LOCAL_DIR || './uploads',
@@ -93,6 +95,7 @@ function loadEnv(): EnvSchema {
     DATABASE_URL: required('DATABASE_URL', envSource.DATABASE_URL),
     SESSION_SECRET: required('SESSION_SECRET', envSource.SESSION_SECRET, 32),
     APP_URL: required('APP_URL', envSource.APP_URL),
+    CUSTOM_DOMAIN_CNAME_TARGET: optional(envSource.CUSTOM_DOMAIN_CNAME_TARGET),
     NODE_ENV,
     STORAGE_DRIVER,
     STORAGE_LOCAL_DIR: optional(envSource.STORAGE_LOCAL_DIR) ?? './uploads',
@@ -124,3 +127,17 @@ export const env = new Proxy({} as EnvSchema, {
     return Reflect.get(cachedEnv, prop);
   },
 });
+
+export function getCustomDomainCnameTarget(): string {
+  const configured = env.CUSTOM_DOMAIN_CNAME_TARGET?.trim();
+  if (configured) {
+    try {
+      return new URL(configured.includes('://') ? configured : `https://${configured}`)
+        .hostname.toLowerCase().replace(/\.$/, '');
+    } catch {
+      return configured.toLowerCase().replace(/\.$/, '');
+    }
+  }
+
+  return new URL(env.APP_URL).hostname.toLowerCase().replace(/\.$/, '');
+}

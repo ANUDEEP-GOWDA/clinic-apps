@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { requireSession } from '@/lib/auth';
 import { promises as dns } from 'node:dns';
-import { env } from '@/lib/env';
+import { getCustomDomainCnameTarget } from '@/lib/env';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -25,11 +25,7 @@ export async function GET(req: NextRequest) {
     return NextResponse.json({ ok: false, detail: 'Invalid domain format.' });
   }
 
-  // Our app's canonical hostname (from APP_URL env var).
-  const appHost = (() => {
-    try { return new URL(env.APP_URL).hostname.toLowerCase(); }
-    catch { return ''; }
-  })();
+  const cnameTarget = getCustomDomainCnameTarget();
 
   try {
     // Try CNAME first (preferred for custom domains on Railway/Vercel).
@@ -38,12 +34,12 @@ export async function GET(req: NextRequest) {
     catch { /* no CNAME, fall through */ }
 
     if (cnames.length > 0) {
-      const matchesApp = appHost && cnames.some((c) => c.includes('railway.app') || c === appHost);
+      const matchesApp = cnames.some((c) => c.replace(/\.$/, '') === cnameTarget);
       return NextResponse.json({
         ok: matchesApp,
         detail: matchesApp
           ? `CNAME → ${cnames[0]}`
-          : `CNAME points to ${cnames[0]}, but should point to your app (railway.app).`,
+          : `CNAME points to ${cnames[0]}, but should point to ${cnameTarget}.`,
       });
     }
 
@@ -57,7 +53,7 @@ export async function GET(req: NextRequest) {
     }
     return NextResponse.json({
       ok: false,
-      detail: `A record found (${aRecords[0]}). A CNAME pointing at railway.app is recommended.`,
+      detail: `A record found (${aRecords[0]}). A CNAME pointing at ${cnameTarget} is recommended.`,
     });
   } catch (e) {
     return NextResponse.json({

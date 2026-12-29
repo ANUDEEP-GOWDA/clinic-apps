@@ -27,6 +27,7 @@ type Initial = {
   heroSubheadline: string;
   customDomain: string | null;
   clinicSlug: string;
+  customDomainCnameTarget: string;
 };
 
 const DAY_LABELS: Record<DayKey, string> = {
@@ -42,9 +43,10 @@ export default function SettingsEditor({ initial }: { initial: Initial }) {
   const [busy, setBusy] = useState(false);
   const [status, setStatus] = useState<string | null>(null);
   const [domainStatus, setDomainStatus] = useState<
-    null | { state: 'checking' | 'ok' | 'misconfigured' | 'unset'; detail?: string }
+    null | { state: 'checking' | 'connected' | 'pending' | 'unset'; detail?: string }
   >(null);
   const [uploading, setUploading] = useState<Record<string, boolean>>({});
+  const [copied, setCopied] = useState(false);
 
   function set<K extends keyof Initial>(k: K, v: Initial[K]) {
     setS((p) => ({ ...p, [k]: v }));
@@ -79,11 +81,22 @@ export default function SettingsEditor({ initial }: { initial: Initial }) {
     try {
       const r = await fetch(`/api/cms/settings/check-domain?d=${encodeURIComponent(d)}`);
       const j = (await r.json()) as { ok?: boolean; detail?: string };
-      setDomainStatus({ state: j.ok ? 'ok' : 'misconfigured', detail: j.detail });
+      setDomainStatus({ state: j.ok ? 'connected' : 'pending', detail: j.detail });
     } catch {
-      setDomainStatus({ state: 'misconfigured', detail: 'Could not check. Try again.' });
+      setDomainStatus({ state: 'pending', detail: 'Could not check. Try again.' });
     }
   }
+
+  async function copyCnameTarget() {
+    await navigator.clipboard.writeText(initial.customDomainCnameTarget);
+    setCopied(true);
+    window.setTimeout(() => setCopied(false), 2000);
+  }
+
+  const domainLabel = domain.split('.').filter(Boolean).length > 2
+    ? domain.split('.')[0]
+    : domain;
+  const isLikelyApex = domain.split('.').filter(Boolean).length === 2;
 
   async function save() {
     setBusy(true); setStatus(null);
@@ -139,29 +152,52 @@ export default function SettingsEditor({ initial }: { initial: Initial }) {
                 className="input flex-1"
                 placeholder="e.g. myclinic.com"
                 value={domain}
-                onChange={(e) => { setDomain(e.target.value); setDomainStatus(null); }}
+                onChange={(e) => { setDomain(e.target.value); setDomainStatus(null); setCopied(false); }}
               />
               <button type="button" onClick={checkDomain}
                 className="px-3 py-2 rounded-xl border border-slate-200 text-sm hover:bg-slate-50">
-                Check DNS
+                Verify DNS
               </button>
             </div>
-            <p className="text-xs text-slate-500 mt-2">
-              Point a CNAME at <code className="bg-slate-100 px-1 rounded">cname.railway.app</code> from
-              your DNS provider. Also add the domain in Railway → Settings → Networking → Custom Domain.
-            </p>
+
+            <div className="mt-3 rounded-xl border border-slate-200 bg-slate-50 p-3 text-sm">
+              <div className="flex items-center justify-between gap-3">
+                <span className="font-medium text-slate-700">CNAME target</span>
+                <button type="button" onClick={copyCnameTarget}
+                  className="text-xs font-medium text-emerald-700 hover:underline">
+                  {copied ? 'Copied' : 'Copy target'}
+                </button>
+              </div>
+              <code className="mt-1 block break-all text-slate-800">
+                {initial.customDomainCnameTarget}
+              </code>
+
+              {domain && isLikelyApex ? (
+                <p className="mt-2 text-xs text-slate-600">
+                  Root/apex domain setup: GoDaddy requires forwarding{' '}
+                  <strong>{domain}</strong> to <strong>www.{domain}</strong>.
+                  Alternatively, use a DNS provider with ALIAS, ANAME, or CNAME flattening.
+                </p>
+              ) : (
+                <p className="mt-2 text-xs text-slate-600">
+                  Subdomain setup: add a <strong>CNAME</strong> record with Host/Name{' '}
+                  <strong>{domain ? domainLabel : 'www or book'}</strong> and Value/Target{' '}
+                  <strong>{initial.customDomainCnameTarget}</strong>.
+                </p>
+              )}
+            </div>
           </Field>
 
           {domainStatus && (
             <div className={`text-sm rounded-lg p-3 ${
-              domainStatus.state === 'ok' ? 'bg-emerald-50 text-emerald-800 border border-emerald-200' :
+              domainStatus.state === 'connected' ? 'bg-emerald-50 text-emerald-800 border border-emerald-200' :
               domainStatus.state === 'checking' ? 'bg-slate-50 text-slate-600' :
               domainStatus.state === 'unset' ? 'bg-slate-50 text-slate-600' :
               'bg-amber-50 text-amber-800 border border-amber-200'
             }`}>
               {domainStatus.state === 'checking' && 'Checking DNS…'}
-              {domainStatus.state === 'ok' && `✓ DNS looks correct${domainStatus.detail ? ` (${domainStatus.detail})` : ''}. After saving, visiting your domain will show this clinic's public site.`}
-              {domainStatus.state === 'misconfigured' && `⚠ ${domainStatus.detail || 'DNS is not pointing at this app yet. Update your CNAME and try again in a few minutes.'}`}
+              {domainStatus.state === 'connected' && `✓ Connected${domainStatus.detail ? ` (${domainStatus.detail})` : ''}. After saving, visiting your domain will show this clinic's public site.`}
+              {domainStatus.state === 'pending' && `Pending — ${domainStatus.detail || 'DNS is not pointing at this app yet. Update your CNAME and try again in a few minutes.'}`}
               {domainStatus.state === 'unset' && 'No domain entered.'}
             </div>
           )}

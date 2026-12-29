@@ -1,5 +1,6 @@
 import { ssrTenant } from '@/lib/ssr-tenant';
 import SettingsEditor from '@/components/cms/SettingsEditor';
+import { getCustomDomainCnameTarget } from '@/lib/env';
 
 export const dynamic = 'force-dynamic';
 
@@ -42,6 +43,7 @@ export default async function SettingsPage() {
           heroSubheadline: s?.heroSubheadline ?? '',
           customDomain: clinic?.customDomain ?? null,
           clinicSlug: clinic?.slug ?? '',
+          customDomainCnameTarget: getCustomDomainCnameTarget(),
         }}
       />
     </div>
