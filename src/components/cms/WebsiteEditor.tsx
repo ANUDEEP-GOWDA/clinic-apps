@@ -4,6 +4,7 @@ import { useState, useRef } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import TemplateSelector from './TemplateSelector';
+import ImageUploadField from '@/components/cms/ImageUploadField';
 
 type Props = {
   settings: {
@@ -284,7 +285,11 @@ export default function WebsiteEditor({
                   <input className="input" placeholder="e.g. Most Popular" value={pkg.label} onChange={(e) => updatePkg(i, 'label', e.target.value)} />
                 </Field>
                 <Field label="Image URL (optional)">
-                  <input className="input" placeholder="Leave blank for an auto-generated medical image..." value={pkg.img} onChange={(e) => updatePkg(i, 'img', e.target.value)} />
+                  <ImageUploadField
+                    value={pkg.img}
+                    onChange={(url) => updatePkg(i, 'img', url)}
+                    placeholder="Leave blank for an auto-generated medical image"
+                  />
                 </Field>
               </div>
             </div>

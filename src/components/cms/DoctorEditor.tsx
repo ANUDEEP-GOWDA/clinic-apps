@@ -4,6 +4,7 @@ import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { useState } from 'react';
 import ImageUploadField from '@/components/cms/ImageUploadField';
+import useFormDraft from '@/hooks/useFormDraft';
 
 type Doctor = {
   id?: number;
@@ -52,13 +53,17 @@ export default function DoctorEditor({
   schedules: Schedule[];
 }) {
   const router = useRouter();
-  const [d, setD] = useState<Doctor>(doctor ?? EMPTY_DOCTOR);
-  const [sch, setSch] = useState<Schedule[]>(schedules);
+  const draft = useFormDraft<DoctorDraft>(
+    `cms_draft_doctor_${doctor?.id ?? 'new'}`,
+    { doctor: doctor ?? EMPTY_DOCTOR, schedules },
+  );
+  const d = draft.values.doctor;
+  const sch = draft.values.schedules;
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   function update<K extends keyof Doctor>(k: K, v: Doctor[K]) {
-    setD((prev) => ({ ...prev, [k]: v }));
+    draft.setValues((prev) => ({ ...prev, doctor: { ...prev.doctor, [k]: v } }));
   }
 
   async function save() {
@@ -77,6 +82,7 @@ export default function DoctorEditor({
       if (!res.ok || !j.ok) {
         setError(j.error || 'Save failed.');
       } else {
+        draft.clearDraft();
         if (isNew && j.id) router.push(`/cms/doctors/${j.id}`);
         else router.refresh();
       }
@@ -88,20 +94,44 @@ export default function DoctorEditor({
   }
 
   function addSchedule() {
-    setSch((s) => [...s, { dayOfWeek: 1, startTime: '10:00', endTime: '13:00', active: true }]);
+    draft.setValues((prev) => ({
+      ...prev,
+      schedules: [...prev.schedules, { dayOfWeek: 1, startTime: '10:00', endTime: '13:00', active: true }],
+    }));
   }
   function updateSch(i: number, patch: Partial<Schedule>) {
-    setSch((s) => s.map((x, j) => (i === j ? { ...x, ...patch } : x)));
+    draft.setValues((prev) => ({
+      ...prev,
+      schedules: prev.schedules.map((x, j) => (i === j ? { ...x, ...patch } : x)),
+    }));
   }
   function removeSch(i: number) {
-    setSch((s) => s.filter((_, j) => j !== i));
+    draft.setValues((prev) => ({
+      ...prev,
+      schedules: prev.schedules.filter((_, j) => j !== i),
+    }));
+  }
+
+  function closeAndDiscard() {
+    draft.clearDraft();
+    router.push('/cms/doctors');
   }
 
   return (
     <div>
-      <Link href="/cms/doctors" className="text-sm text-slate-500 hover:text-slate-700">
-        ← Doctors
-      </Link>
+      <div className="flex items-center justify-between">
+        <Link href="/cms/doctors" className="text-sm text-slate-500 hover:text-slate-700">
+          ← Doctors
+        </Link>
+        <button
+          type="button"
+          onClick={closeAndDiscard}
+          className="text-sm text-slate-500 hover:text-slate-700"
+          aria-label="Close and discard draft"
+        >
+          ✕ Close
+        </button>
+      </div>
       <h1 className="text-xl font-semibold mt-2 mb-4">
         {d.id ? 'Edit Doctor' : 'New Doctor'}
       </h1>
@@ -272,6 +302,11 @@ export default function DoctorEditor({
     </div>
   );
 }
+
+type DoctorDraft = {
+  doctor: Doctor;
+  schedules: Schedule[];
+};
 
 function Section({ title, children }: { title: string; children: React.ReactNode }) {
   return (

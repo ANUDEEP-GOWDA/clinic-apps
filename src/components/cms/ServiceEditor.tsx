@@ -2,6 +2,7 @@
 
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
+import useFormDraft from '@/hooks/useFormDraft';
 
 type Service = {
   id?: number;
@@ -19,8 +20,12 @@ const EMPTY: Service = {
 
 export default function ServiceEditor({ services }: { services: Service[] }) {
   const router = useRouter();
-  const [adding, setAdding] = useState<Service | null>(null);
-  const [editing, setEditing] = useState<Service | null>(null);
+  const draft = useFormDraft<ServiceDraft>(
+    'cms_draft_services',
+    { adding: null, editing: null },
+    false,
+  );
+  const { adding, editing } = draft.values;
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -40,8 +45,7 @@ export default function ServiceEditor({ services }: { services: Service[] }) {
         const j = await res.json().catch(() => ({}));
         setError(j.error || 'Save failed.');
       } else {
-        setAdding(null);
-        setEditing(null);
+        draft.clearDraft();
         router.refresh();
       }
     } finally {
@@ -55,6 +59,10 @@ export default function ServiceEditor({ services }: { services: Service[] }) {
     router.refresh();
   }
 
+  function closeForm() {
+    draft.clearDraft();
+  }
+
   return (
     <div className="space-y-4">
       {services.length === 0 ? (
@@ -66,9 +74,9 @@ export default function ServiceEditor({ services }: { services: Service[] }) {
               <li key={s.id} className="p-4">
                 <Form
                   value={editing!}
-                  onChange={(v) => setEditing(v)}
+                  onChange={(v) => draft.setValues((prev) => ({ ...prev, editing: v }))}
                   onSave={() => editing && save(editing)}
-                  onCancel={() => setEditing(null)}
+                  onCancel={closeForm}
                   busy={busy}
                 />
               </li>
@@ -88,7 +96,13 @@ export default function ServiceEditor({ services }: { services: Service[] }) {
                   </div>
                 </div>
                 <div className="flex gap-2 text-sm">
-                  <button onClick={() => setEditing(s)} className="text-[var(--color-primary)] hover:underline">
+                  <button
+                    onClick={() => {
+                      draft.setOpen(true);
+                      draft.setValues({ adding: null, editing: s });
+                    }}
+                    className="text-[var(--color-primary)] hover:underline"
+                  >
                     Edit
                   </button>
                   <button onClick={() => remove(s.id!)} className="text-red-600 hover:underline">
@@ -105,15 +119,18 @@ export default function ServiceEditor({ services }: { services: Service[] }) {
         <div className="bg-white border border-slate-100 rounded-2xl p-4">
           <Form
             value={adding}
-            onChange={(v) => setAdding(v)}
+            onChange={(v) => draft.setValues((prev) => ({ ...prev, adding: v }))}
             onSave={() => save(adding)}
-            onCancel={() => setAdding(null)}
+            onCancel={closeForm}
             busy={busy}
           />
         </div>
       ) : (
         <button
-          onClick={() => setAdding(EMPTY)}
+          onClick={() => {
+            draft.setOpen(true);
+            draft.setValues({ adding: { ...EMPTY }, editing: null });
+          }}
           className="px-3 py-1.5 rounded-lg bg-[var(--color-primary)] text-white text-sm"
         >
           + Add service
@@ -123,6 +140,11 @@ export default function ServiceEditor({ services }: { services: Service[] }) {
     </div>
   );
 }
+
+type ServiceDraft = {
+  adding: Service | null;
+  editing: Service | null;
+};
 
 function Form({
   value, onChange, onSave, onCancel, busy,

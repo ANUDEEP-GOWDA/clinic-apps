@@ -1,7 +1,8 @@
 'use client';
 
-import { useRef, useState } from 'react';
+import { useState } from 'react';
 import { useRouter } from 'next/navigation';
+import ImageUploadField from '@/components/cms/ImageUploadField';
 import {
   DAY_KEYS, type DayKey, parseWorkingHours, stringifyWorkingHours,
   type Window, EMPTY_WORKING_HOURS,
@@ -48,25 +49,12 @@ export default function SettingsEditor({ initial }: { initial: Initial }) {
   const [domainStatus, setDomainStatus] = useState<
     null | { state: 'checking' | 'connected' | 'pending' | 'unset'; detail?: string }
   >(null);
-  const [uploading, setUploading] = useState<Record<string, boolean>>({});
   const [copied, setCopied] = useState(false);
   const [whatsappAccessToken, setWhatsappAccessToken] = useState('');
   const [whatsappVerifyToken, setWhatsappVerifyToken] = useState('');
 
   function set<K extends keyof Initial>(k: K, v: Initial[K]) {
     setS((p) => ({ ...p, [k]: v }));
-  }
-
-  async function uploadImage(field: keyof Initial, file: File) {
-    setUploading((u) => ({ ...u, [field]: true }));
-    try {
-      const form = new FormData();
-      form.append('file', file);
-      const res = await fetch('/api/cms/media/upload', { method: 'POST', body: form });
-      const data = (await res.json()) as { ok?: boolean; media?: { url: string } };
-      if (data.ok && data.media?.url) set(field, data.media.url as Initial[typeof field]);
-    } catch {}
-    setUploading((u) => ({ ...u, [field]: false }));
   }
 
   function addWindow(d: DayKey) {
@@ -276,8 +264,6 @@ export default function SettingsEditor({ initial }: { initial: Initial }) {
             <ImageUploadField
               value={s.logoUrl}
               onChange={(v) => set('logoUrl', v)}
-              onUpload={(f) => uploadImage('logoUrl', f)}
-              uploading={!!uploading['logoUrl']}
               accept="image/*"
               placeholder="Logo URL"
             />
@@ -286,8 +272,6 @@ export default function SettingsEditor({ initial }: { initial: Initial }) {
             <ImageUploadField
               value={s.faviconUrl}
               onChange={(v) => set('faviconUrl', v)}
-              onUpload={(f) => uploadImage('faviconUrl', f)}
-              uploading={!!uploading['faviconUrl']}
               accept="image/png,image/x-icon,image/svg+xml"
               placeholder="Favicon URL"
             />
@@ -296,8 +280,6 @@ export default function SettingsEditor({ initial }: { initial: Initial }) {
             <ImageUploadField
               value={s.heroImageUrl}
               onChange={(v) => set('heroImageUrl', v)}
-              onUpload={(f) => uploadImage('heroImageUrl', f)}
-              uploading={!!uploading['heroImageUrl']}
               accept="image/*"
               placeholder="Hero image URL"
             />
@@ -352,59 +334,6 @@ export default function SettingsEditor({ initial }: { initial: Initial }) {
       </div>
 
       <style>{`.input{width:100%;border:1px solid #e2e8f0;border-radius:0.75rem;padding:0.5rem 0.75rem;font-size:0.875rem;background:white}`}</style>
-    </div>
-  );
-}
-
-function ImageUploadField({
-  value, onChange, onUpload, uploading, accept, placeholder,
-}: {
-  value: string;
-  onChange: (v: string) => void;
-  onUpload: (f: File) => void;
-  uploading: boolean;
-  accept: string;
-  placeholder: string;
-}) {
-  const ref = useRef<HTMLInputElement>(null);
-
-  return (
-    <div className="space-y-1.5">
-      <div className="flex gap-2">
-        <input
-          className="input flex-1"
-          placeholder={placeholder}
-          value={value}
-          onChange={(e) => onChange(e.target.value)}
-        />
-        <button
-          type="button"
-          onClick={() => ref.current?.click()}
-          disabled={uploading}
-          className="shrink-0 px-3 py-1.5 rounded-xl border border-slate-200 text-sm hover:bg-slate-50 disabled:opacity-50 whitespace-nowrap"
-        >
-          {uploading ? 'Uploading…' : '↑ Upload'}
-        </button>
-        <input
-          ref={ref}
-          type="file"
-          accept={accept}
-          className="hidden"
-          onChange={(e) => {
-            const file = e.target.files?.[0];
-            if (file) onUpload(file);
-            e.target.value = '';
-          }}
-        />
-      </div>
-      {value && (
-        <img
-          src={value}
-          alt="preview"
-          className="h-12 w-auto rounded-lg border border-slate-100 object-contain bg-slate-50"
-          onError={(e) => { (e.target as HTMLImageElement).style.display = 'none'; }}
-        />
-      )}
     </div>
   );
 }
