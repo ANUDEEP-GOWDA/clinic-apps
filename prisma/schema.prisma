@@ -33,6 +33,17 @@ datasource db {
   url      = env("DATABASE_URL")
 }
 
+model StoredFile {
+  key         String   @unique
+  contentType String
+  data        Bytes
+  size        Int
+  createdAt   DateTime @default(now())
+
+  @@id([key])
+  @@index([createdAt])
+}
+
 // =============================================================================
 // TENANT
 // =============================================================================

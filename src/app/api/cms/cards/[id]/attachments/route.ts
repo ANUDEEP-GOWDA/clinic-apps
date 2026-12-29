@@ -4,7 +4,7 @@ import { storage } from '@/lib/storage';
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
-const MAX_BYTES = 25 * 1024 * 1024; // 25 MB
+const MAX_BYTES = 2 * 1024 * 1024;
 
 export const POST = handler<{ id: string }>(
   { action: 'card.consultation.edit' },

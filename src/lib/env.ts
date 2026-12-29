@@ -14,7 +14,7 @@ type EnvSchema = {
   NODE_ENV: 'development' | 'production' | 'test';
 
   // Storage
-  STORAGE_DRIVER: 'local' | 's3';
+  STORAGE_DRIVER: 'local' | 'postgres' | 's3';
   STORAGE_LOCAL_DIR?: string;
   STORAGE_S3_ENDPOINT?: string;
   STORAGE_S3_REGION?: string;
