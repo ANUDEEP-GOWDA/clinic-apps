@@ -74,7 +74,7 @@ function DoctorCard({ doctor, idx }: { doctor: any; idx: number }) {
       <div className="w-48 h-48 mx-auto rounded-full overflow-hidden mb-5 border"
         style={{ borderColor: 'color-mix(in srgb, var(--color-primary) 30%, transparent)' }}>
         {doctor.photoUrl
-          ? <img src={doctor.photoUrl} alt={doctor.name} className="w-full h-full object-cover" />
+          ? <img src={doctor.photoUrl} alt={doctor.name} className="w-full h-full object-cover object-top" />
           : <div className="w-full h-full flex items-center justify-center text-4xl"
               style={{ backgroundColor: 'color-mix(in srgb, var(--color-primary) 10%, transparent)', color: 'var(--color-primary)' }}>✦</div>
         }
