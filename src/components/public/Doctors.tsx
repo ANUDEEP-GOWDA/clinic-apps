@@ -18,14 +18,14 @@ export default function Doctors({ snap }: { snap: PublicSnapshot }) {
               key={d.id}
               className="group overflow-hidden rounded-2xl border border-slate-100 bg-white shadow-sm transition hover:shadow-md"
             >
-              <div className="relative flex aspect-[4/3] items-center justify-center bg-gradient-to-br from-[var(--color-primary)]/10 to-[var(--color-secondary)]/10">
+              <div className="relative flex aspect-[4/5] overflow-hidden items-center justify-center bg-gradient-to-br from-[var(--color-primary)]/10 to-[var(--color-secondary)]/10">
                 {d.photoUrl ? (
                   <Image
                     src={d.photoUrl}
                     alt={d.name}
                     fill
                     sizes="(max-width: 640px) 100vw, 33vw"
-                    className="object-cover transition group-hover:scale-[1.02]"
+                    className="object-cover object-top transition group-hover:scale-[1.02]"
                   />
                 ) : (
                   <div className="flex h-20 w-20 items-center justify-center rounded-full bg-[var(--color-primary)]/20">

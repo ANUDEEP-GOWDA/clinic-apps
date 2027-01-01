@@ -17,15 +17,28 @@ export default function ImageUploadField({
 }: Props) {
   const ref = useRef<HTMLInputElement>(null);
   const [uploading, setUploading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
 
   async function handleFile(file: File) {
     setUploading(true);
+    setError(null);
     try {
       const form = new FormData();
       form.append('file', file);
       const res = await fetch('/api/cms/media/upload', { method: 'POST', body: form });
-      const data = (await res.json()) as { ok?: boolean; media?: { url: string } };
-      if (data.ok && data.media?.url) onChange(data.media.url);
+      const data = (await res.json()) as {
+        ok?: boolean;
+        media?: { url: string };
+        error?: string;
+      };
+      const mediaUrl = data.media?.url;
+      if (!res.ok || !mediaUrl) {
+        setError(data.error || 'Upload failed.');
+        return;
+      }
+      onChange(mediaUrl);
+    } catch {
+      setError('Upload failed.');
     } finally {
       setUploading(false);
     }
@@ -48,6 +61,15 @@ export default function ImageUploadField({
         >
           {uploading ? 'Uploading…' : '↑ Upload'}
         </button>
+        {value ? (
+          <button
+            type="button"
+            onClick={() => onChange('')}
+            className="shrink-0 px-3 py-1.5 rounded-xl border border-red-200 text-sm text-red-600 hover:bg-red-50"
+          >
+            Remove
+          </button>
+        ) : null}
         <input
           ref={ref}
           type="file"
@@ -68,6 +90,7 @@ export default function ImageUploadField({
           onError={(e) => { (e.target as HTMLImageElement).style.display = 'none'; }}
         />
       )}
+      {error ? <p className="text-xs text-red-600">{error}</p> : null}
     </div>
   );
 }

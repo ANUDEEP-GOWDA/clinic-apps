@@ -1,7 +1,8 @@
 'use client';
 
-import { useRef, useState } from 'react';
+import { useState } from 'react';
 import { useRouter } from 'next/navigation';
+import ImageUploadField from '@/components/cms/ImageUploadField';
 import {
   DAY_KEYS, type DayKey, parseWorkingHours, stringifyWorkingHours,
   type Window, EMPTY_WORKING_HOURS,
@@ -27,6 +28,10 @@ type Initial = {
   heroSubheadline: string;
   customDomain: string | null;
   clinicSlug: string;
+  customDomainCnameTarget: string;
+  whatsappPhoneNumberId: string;
+  whatsappAccessTokenConfigured: boolean;
+  whatsappVerifyTokenConfigured: boolean;
 };
 
 const DAY_LABELS: Record<DayKey, string> = {
@@ -42,24 +47,14 @@ export default function SettingsEditor({ initial }: { initial: Initial }) {
   const [busy, setBusy] = useState(false);
   const [status, setStatus] = useState<string | null>(null);
   const [domainStatus, setDomainStatus] = useState<
-    null | { state: 'checking' | 'ok' | 'misconfigured' | 'unset'; detail?: string }
+    null | { state: 'checking' | 'connected' | 'pending' | 'unset'; detail?: string }
   >(null);
-  const [uploading, setUploading] = useState<Record<string, boolean>>({});
+  const [copied, setCopied] = useState(false);
+  const [whatsappAccessToken, setWhatsappAccessToken] = useState('');
+  const [whatsappVerifyToken, setWhatsappVerifyToken] = useState('');
 
   function set<K extends keyof Initial>(k: K, v: Initial[K]) {
     setS((p) => ({ ...p, [k]: v }));
-  }
-
-  async function uploadImage(field: keyof Initial, file: File) {
-    setUploading((u) => ({ ...u, [field]: true }));
-    try {
-      const form = new FormData();
-      form.append('file', file);
-      const res = await fetch('/api/cms/media/upload', { method: 'POST', body: form });
-      const data = (await res.json()) as { ok?: boolean; media?: { url: string } };
-      if (data.ok && data.media?.url) set(field, data.media.url as Initial[typeof field]);
-    } catch {}
-    setUploading((u) => ({ ...u, [field]: false }));
   }
 
   function addWindow(d: DayKey) {
@@ -79,11 +74,22 @@ export default function SettingsEditor({ initial }: { initial: Initial }) {
     try {
       const r = await fetch(`/api/cms/settings/check-domain?d=${encodeURIComponent(d)}`);
       const j = (await r.json()) as { ok?: boolean; detail?: string };
-      setDomainStatus({ state: j.ok ? 'ok' : 'misconfigured', detail: j.detail });
+      setDomainStatus({ state: j.ok ? 'connected' : 'pending', detail: j.detail });
     } catch {
-      setDomainStatus({ state: 'misconfigured', detail: 'Could not check. Try again.' });
+      setDomainStatus({ state: 'pending', detail: 'Could not check. Try again.' });
     }
   }
+
+  async function copyCnameTarget() {
+    await navigator.clipboard.writeText(initial.customDomainCnameTarget);
+    setCopied(true);
+    window.setTimeout(() => setCopied(false), 2000);
+  }
+
+  const domainLabel = domain.split('.').filter(Boolean).length > 2
+    ? domain.split('.')[0]
+    : domain;
+  const isLikelyApex = domain.split('.').filter(Boolean).length === 2;
 
   async function save() {
     setBusy(true); setStatus(null);
@@ -95,6 +101,9 @@ export default function SettingsEditor({ initial }: { initial: Initial }) {
           ...s,
           workingHours: stringifyWorkingHours(wh),
           customDomain: domain.trim().toLowerCase() || null,
+          whatsappPhoneNumberId: s.whatsappPhoneNumberId,
+          whatsappAccessToken,
+          whatsappVerifyToken,
         }),
       });
       const j = (await res.json()) as { ok?: boolean; error?: string };
@@ -139,33 +148,92 @@ export default function SettingsEditor({ initial }: { initial: Initial }) {
                 className="input flex-1"
                 placeholder="e.g. myclinic.com"
                 value={domain}
-                onChange={(e) => { setDomain(e.target.value); setDomainStatus(null); }}
+                onChange={(e) => { setDomain(e.target.value); setDomainStatus(null); setCopied(false); }}
               />
               <button type="button" onClick={checkDomain}
                 className="px-3 py-2 rounded-xl border border-slate-200 text-sm hover:bg-slate-50">
-                Check DNS
+                Verify DNS
               </button>
             </div>
-            <p className="text-xs text-slate-500 mt-2">
-              Point a CNAME at <code className="bg-slate-100 px-1 rounded">cname.railway.app</code> from
-              your DNS provider. Also add the domain in Railway → Settings → Networking → Custom Domain.
-            </p>
+
+            <div className="mt-3 rounded-xl border border-slate-200 bg-slate-50 p-3 text-sm">
+              <div className="flex items-center justify-between gap-3">
+                <span className="font-medium text-slate-700">CNAME target</span>
+                <button type="button" onClick={copyCnameTarget}
+                  className="text-xs font-medium text-emerald-700 hover:underline">
+                  {copied ? 'Copied' : 'Copy target'}
+                </button>
+              </div>
+              <code className="mt-1 block break-all text-slate-800">
+                {initial.customDomainCnameTarget}
+              </code>
+
+              {domain && isLikelyApex ? (
+                <p className="mt-2 text-xs text-slate-600">
+                  Root/apex domain setup: GoDaddy requires forwarding{' '}
+                  <strong>{domain}</strong> to <strong>www.{domain}</strong>.
+                  Alternatively, use a DNS provider with ALIAS, ANAME, or CNAME flattening.
+                </p>
+              ) : (
+                <p className="mt-2 text-xs text-slate-600">
+                  Subdomain setup: add a <strong>CNAME</strong> record with Host/Name{' '}
+                  <strong>{domain ? domainLabel : 'www or book'}</strong> and Value/Target{' '}
+                  <strong>{initial.customDomainCnameTarget}</strong>.
+                </p>
+              )}
+            </div>
           </Field>
 
           {domainStatus && (
             <div className={`text-sm rounded-lg p-3 ${
-              domainStatus.state === 'ok' ? 'bg-emerald-50 text-emerald-800 border border-emerald-200' :
+              domainStatus.state === 'connected' ? 'bg-emerald-50 text-emerald-800 border border-emerald-200' :
               domainStatus.state === 'checking' ? 'bg-slate-50 text-slate-600' :
               domainStatus.state === 'unset' ? 'bg-slate-50 text-slate-600' :
               'bg-amber-50 text-amber-800 border border-amber-200'
             }`}>
               {domainStatus.state === 'checking' && 'Checking DNS…'}
-              {domainStatus.state === 'ok' && `✓ DNS looks correct${domainStatus.detail ? ` (${domainStatus.detail})` : ''}. After saving, visiting your domain will show this clinic's public site.`}
-              {domainStatus.state === 'misconfigured' && `⚠ ${domainStatus.detail || 'DNS is not pointing at this app yet. Update your CNAME and try again in a few minutes.'}`}
+              {domainStatus.state === 'connected' && `✓ Connected${domainStatus.detail ? ` (${domainStatus.detail})` : ''}. After saving, visiting your domain will show this clinic's public site.`}
+              {domainStatus.state === 'pending' && `Pending — ${domainStatus.detail || 'DNS is not pointing at this app yet. Update your CNAME and try again in a few minutes.'}`}
               {domainStatus.state === 'unset' && 'No domain entered.'}
             </div>
           )}
         </div>
+      </Section>
+
+      <Section title="WhatsApp Configuration">
+        <div className="grid sm:grid-cols-2 gap-3">
+          <Field label="Phone Number ID" full>
+            <input
+              className="input"
+              value={s.whatsappPhoneNumberId}
+              onChange={(e) => set('whatsappPhoneNumberId', e.target.value)}
+              placeholder="Meta WhatsApp Phone Number ID"
+            />
+          </Field>
+          <Field label="Access Token" full>
+            <input
+              className="input"
+              type="password"
+              value={whatsappAccessToken}
+              onChange={(e) => setWhatsappAccessToken(e.target.value)}
+              placeholder={s.whatsappAccessTokenConfigured ? 'Configured — enter a new token to replace it' : 'Meta permanent access token'}
+              autoComplete="off"
+            />
+          </Field>
+          <Field label="Webhook Verify Token" full>
+            <input
+              className="input"
+              type="password"
+              value={whatsappVerifyToken}
+              onChange={(e) => setWhatsappVerifyToken(e.target.value)}
+              placeholder={s.whatsappVerifyTokenConfigured ? 'Configured — enter a new token to replace it' : 'Choose a webhook verification token'}
+              autoComplete="off"
+            />
+          </Field>
+        </div>
+        <p className="text-xs text-slate-500">
+          Tokens are encrypted at rest and are never returned to this page. Leave a token blank to keep the saved value.
+        </p>
       </Section>
 
       <Section title="Clinic">
@@ -196,8 +264,6 @@ export default function SettingsEditor({ initial }: { initial: Initial }) {
             <ImageUploadField
               value={s.logoUrl}
               onChange={(v) => set('logoUrl', v)}
-              onUpload={(f) => uploadImage('logoUrl', f)}
-              uploading={!!uploading['logoUrl']}
               accept="image/*"
               placeholder="Logo URL"
             />
@@ -206,8 +272,6 @@ export default function SettingsEditor({ initial }: { initial: Initial }) {
             <ImageUploadField
               value={s.faviconUrl}
               onChange={(v) => set('faviconUrl', v)}
-              onUpload={(f) => uploadImage('faviconUrl', f)}
-              uploading={!!uploading['faviconUrl']}
               accept="image/png,image/x-icon,image/svg+xml"
               placeholder="Favicon URL"
             />
@@ -216,8 +280,6 @@ export default function SettingsEditor({ initial }: { initial: Initial }) {
             <ImageUploadField
               value={s.heroImageUrl}
               onChange={(v) => set('heroImageUrl', v)}
-              onUpload={(f) => uploadImage('heroImageUrl', f)}
-              uploading={!!uploading['heroImageUrl']}
               accept="image/*"
               placeholder="Hero image URL"
             />
@@ -276,59 +338,6 @@ export default function SettingsEditor({ initial }: { initial: Initial }) {
   );
 }
 
-function ImageUploadField({
-  value, onChange, onUpload, uploading, accept, placeholder,
-}: {
-  value: string;
-  onChange: (v: string) => void;
-  onUpload: (f: File) => void;
-  uploading: boolean;
-  accept: string;
-  placeholder: string;
-}) {
-  const ref = useRef<HTMLInputElement>(null);
-
-  return (
-    <div className="space-y-1.5">
-      <div className="flex gap-2">
-        <input
-          className="input flex-1"
-          placeholder={placeholder}
-          value={value}
-          onChange={(e) => onChange(e.target.value)}
-        />
-        <button
-          type="button"
-          onClick={() => ref.current?.click()}
-          disabled={uploading}
-          className="shrink-0 px-3 py-1.5 rounded-xl border border-slate-200 text-sm hover:bg-slate-50 disabled:opacity-50 whitespace-nowrap"
-        >
-          {uploading ? 'Uploading…' : '↑ Upload'}
-        </button>
-        <input
-          ref={ref}
-          type="file"
-          accept={accept}
-          className="hidden"
-          onChange={(e) => {
-            const file = e.target.files?.[0];
-            if (file) onUpload(file);
-            e.target.value = '';
-          }}
-        />
-      </div>
-      {value && (
-        <img
-          src={value}
-          alt="preview"
-          className="h-12 w-auto rounded-lg border border-slate-100 object-contain bg-slate-50"
-          onError={(e) => { (e.target as HTMLImageElement).style.display = 'none'; }}
-        />
-      )}
-    </div>
-  );
-}
-
 function Section({ title, children }: { title: string; children: React.ReactNode }) {
   return (
     <section className="bg-white border border-slate-100 rounded-2xl p-5">
@@ -340,9 +349,9 @@ function Section({ title, children }: { title: string; children: React.ReactNode
 
 function Field({ label, full, children }: { label: string; full?: boolean; children: React.ReactNode }) {
   return (
-    <label className={`block ${full ? 'sm:col-span-2' : ''}`}>
+    <div className={`block ${full ? 'sm:col-span-2' : ''}`}>
       <span className="block text-xs text-slate-500 mb-1">{label}</span>
       {children}
-    </label>
+    </div>
   );
 }

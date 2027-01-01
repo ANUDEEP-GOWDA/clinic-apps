@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useState } from 'react';
 import { formatDate, formatTime } from '@/lib/format-date';
+import { useEffect, useMemo, useRef, useState } from 'react';
 
 type Doctor = {
   id: number;
@@ -31,6 +32,7 @@ export default function BookingForm({
   const [submitting, setSubmitting] = useState(false);
   const [done, setDone] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const idempotencyKey = useRef(createIdempotencyKey());
 
   // Build next-30-day list for date dropdown
   const dateOptions = useMemo(() => {
@@ -52,8 +54,11 @@ export default function BookingForm({
     setLoadingSlots(true);
     setSelectedSlot(null);
     fetch(`/api/public/slots?clinic=${encodeURIComponent(clinicSlug)}&doctorId=${doctorId}&date=${date}`)
-      .then((r) => r.json())
-      .then((j) => setSlots(Array.isArray(j.slots) ? j.slots : []))
+      .then(async (r) => {
+        const j = await r.json();
+        if (!r.ok) throw new Error(j.error || 'slot_load_failed');
+        setSlots(Array.isArray(j.slots) ? j.slots : []);
+      })
       .catch(() => setSlots([]))
       .finally(() => setLoadingSlots(false));
   }, [doctorId, date]);
@@ -71,18 +76,13 @@ export default function BookingForm({
     }
     setSubmitting(true);
     try {
-      // Idempotency key: random per-attempt so the same submit can retry
-      // safely after a network blip without double-booking.
-      const idempotencyKey = (() => {
-        try { return crypto.randomUUID(); } catch { return `${Date.now()}-${Math.random()}`; }
-      })();
       const res = await fetch(
         `/api/public/booking?clinic=${encodeURIComponent(clinicSlug)}`,
         {
           method: 'POST',
           headers: {
             'Content-Type': 'application/json',
-            'X-Idempotency-Key': idempotencyKey,
+            'X-Idempotency-Key': idempotencyKey.current,
           },
           body: JSON.stringify({
             doctorId,
@@ -94,7 +94,7 @@ export default function BookingForm({
       );
       const j = (await res.json()) as { ok?: boolean; error?: string };
       if (!res.ok || !j.ok) {
-        setError(j.error || 'Submission failed. Please try again.');
+        setError(bookingErrorMessage(j.error));
       } else {
         setDone(true);
       }
@@ -237,4 +237,20 @@ function isoDate(d: Date): string {
   const m = (d.getMonth() + 1).toString().padStart(2, '0');
   const day = d.getDate().toString().padStart(2, '0');
   return `${y}-${m}-${day}`;
+}
+
+function createIdempotencyKey(): string {
+  try { return crypto.randomUUID(); } catch { return `${Date.now()}-${Math.random()}`; }
+}
+
+function bookingErrorMessage(code?: string): string {
+  const messages: Record<string, string> = {
+    missing_fields: 'Please complete all required fields.',
+    invalid_slot: 'That time is invalid. Please choose another slot.',
+    slot_in_past: 'That time has passed. Please choose another slot.',
+    slot_unavailable: 'That time is no longer available. Please choose another slot.',
+    doctor_not_found: 'That doctor is unavailable. Please choose another doctor.',
+    rate_limited: 'Too many requests. Please wait and try again.',
+  };
+  return code ? messages[code] || 'Submission failed. Please try again.' : 'Submission failed. Please try again.';
 }

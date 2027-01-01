@@ -11,7 +11,7 @@
  *     patientId?: number,
  *   }
  */
-import { sendTemplate } from '../../whatsapp';
+import { getWhatsappCredentials, sendTemplate } from '../../whatsapp';
 
 type Payload = {
   phone?: unknown;
@@ -34,6 +34,8 @@ export async function handleWhatsappTemplate(opts: {
     return { ok: false, error: 'no_template' };
   }
   const bodyParams = Array.isArray(p.bodyParams) ? p.bodyParams.map(String) : [];
+  const credentials = await getWhatsappCredentials(opts.clinicId);
+  if (!credentials) return { ok: false, error: 'whatsapp_not_configured' };
 
   const r = await sendTemplate({
     clinicId: opts.clinicId,

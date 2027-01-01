@@ -19,19 +19,50 @@ import { prisma } from './db';
 import { env } from './env';
 import { log } from './log';
 import { normalizePhone } from './phone';
+import { decryptSecret } from './credential-cipher';
 
 type SendResult = { ok: true; waMessageId?: string } | { ok: false; error: string };
 
-function endpoint(): { url: string; token: string } | null {
-  if (!env.META_WHATSAPP_TOKEN || !env.META_WHATSAPP_PHONE_NUMBER_ID) return null;
+export async function getWhatsappCredentials(clinicId: number): Promise<{
+  phoneNumberId: string;
+  accessToken: string;
+  verifyToken: string | null;
+} | null> {
+  const clinic = await prisma.clinic.findUnique({
+    where: { id: clinicId },
+    select: {
+      whatsappPhoneNumberId: true,
+      whatsappAccessToken: true,
+      whatsappVerifyToken: true,
+    },
+  });
+  const phoneNumberId = clinic?.whatsappPhoneNumberId || env.META_WHATSAPP_PHONE_NUMBER_ID;
+  const accessToken = decryptSecret(clinic?.whatsappAccessToken ?? null) || env.META_WHATSAPP_TOKEN;
+  if (!phoneNumberId || !accessToken) return null;
   return {
-    url: `https://graph.facebook.com/v20.0/${env.META_WHATSAPP_PHONE_NUMBER_ID}/messages`,
-    token: env.META_WHATSAPP_TOKEN,
+    phoneNumberId,
+    accessToken,
+    verifyToken: decryptSecret(clinic?.whatsappVerifyToken ?? null) || env.META_WHATSAPP_VERIFY_TOKEN || null,
+  };
+}
+
+async function endpoint(clinicId: number): Promise<{ url: string; token: string } | null> {
+  const credentials = await getWhatsappCredentials(clinicId);
+  if (!credentials) return null;
+  return {
+    url: `https://graph.facebook.com/v20.0/${credentials.phoneNumberId}/messages`,
+    token: credentials.accessToken,
   };
 }
 
 async function rawSend(body: Record<string, unknown>): Promise<SendResult> {
   const ep = endpoint();
+function normalizePhone(phone: string): string {
+  return phone.replace(/[^\d+]/g, '');
+}
+
+async function rawSend(clinicId: number, body: Record<string, unknown>): Promise<SendResult> {
+  const ep = await endpoint(clinicId);
   if (!ep) return { ok: false, error: 'whatsapp_not_configured' };
   try {
     const res = await fetch(ep.url, {
@@ -86,7 +117,7 @@ export async function sendTemplate(opts: {
     });
   }
 
-  const result = await rawSend({
+  const result = await rawSend(opts.clinicId, {
     messaging_product: 'whatsapp',
     to,
     type: 'template',
@@ -125,6 +156,7 @@ export async function sendText(opts: {
   if (!to) return { ok: false, error: 'invalid_phone' };
 
   const result = await rawSend({
+  const result = await rawSend(opts.clinicId, {
     messaging_product: 'whatsapp',
     to,
     type: 'text',

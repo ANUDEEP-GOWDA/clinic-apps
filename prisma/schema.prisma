@@ -33,6 +33,17 @@ datasource db {
   url      = env("DATABASE_URL")
 }
 
+model StoredFile {
+  key         String   @unique
+  contentType String
+  data        Bytes
+  size        Int
+  createdAt   DateTime @default(now())
+
+  @@id([key])
+  @@index([createdAt])
+}
+
 // =============================================================================
 // TENANT
 // =============================================================================
@@ -42,6 +53,9 @@ model Clinic {
   slug         String   @unique     // internal id; never shown to users now
   name         String
   customDomain String?  @unique     // e.g. "lifecareclinic.in" - set by clinic owner
+  whatsappPhoneNumberId String?
+  whatsappAccessToken   String?
+  whatsappVerifyToken   String?
   active       Boolean  @default(true)
   createdAt    DateTime @default(now())
   updatedAt    DateTime @updatedAt

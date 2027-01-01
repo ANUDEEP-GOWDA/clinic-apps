@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/db';
 import { env } from '@/lib/env';
 import { log } from '@/lib/log';
-import { normalizePhone } from '@/lib/phone';
+import { decryptSecret } from '@/lib/credential-cipher';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -11,7 +11,8 @@ export const dynamic = 'force-dynamic';
  * Meta WhatsApp webhook.
  *
  *  GET:  Verification challenge. Meta sends ?hub.mode=subscribe&hub.verify_token=...
- *        We echo hub.challenge if the token matches META_WHATSAPP_VERIFY_TOKEN.
+ *        We echo hub.challenge if the token matches a clinic's configured
+ *        verify token or the global fallback.
  *
  *  POST: Incoming message events. Tenant resolution:
  *        - Confirm-button payloads carry the card's publicId → look up the
@@ -34,11 +35,19 @@ export async function GET(req: NextRequest) {
   const mode = searchParams.get('hub.mode');
   const token = searchParams.get('hub.verify_token');
   const challenge = searchParams.get('hub.challenge');
+  const clinics = token
+    ? await prisma.clinic.findMany({
+        where: { whatsappVerifyToken: { not: null } },
+        select: { whatsappVerifyToken: true },
+      })
+    : [];
+  const clinicTokenMatches = clinics.some(
+    (clinic) => decryptSecret(clinic.whatsappVerifyToken) === token
+  );
   if (
     mode === 'subscribe' &&
     token &&
-    env.META_WHATSAPP_VERIFY_TOKEN &&
-    token === env.META_WHATSAPP_VERIFY_TOKEN
+    (clinicTokenMatches || (env.META_WHATSAPP_VERIFY_TOKEN && token === env.META_WHATSAPP_VERIFY_TOKEN))
   ) {
     return new NextResponse(challenge ?? '', { status: 200 });
   }

@@ -2,6 +2,7 @@
 
 import { useRef, useState } from 'react';
 import type { ThemeConfig } from '@/lib/theme';
+import ImageUploadField from '@/components/cms/ImageUploadField';
 
 // ─── Preset palettes ─────────────────────────────────────────────────────────
 
@@ -404,8 +405,8 @@ function HeroSection({
       <Field label="Subheadline">
         <input className={inputCls} value={sub} onChange={(e) => setSub(e.target.value)} placeholder="Compassionate care for your whole family." />
       </Field>
-      <Field label="Hero image URL">
-        <input className={inputCls} value={img} onChange={(e) => setImg(e.target.value)} placeholder="https://… or /uploads/…" />
+      <Field label="Hero image">
+        <ImageUploadField value={img} onChange={setImg} placeholder="Hero image URL" />
       </Field>
       <Field label="Trust badges (shown below CTAs)">
         <div className="space-y-2">
@@ -458,8 +459,8 @@ function AboutSection({
       <Field label="About text">
         <textarea className={inputCls} rows={5} value={about} onChange={(e) => setAbout(e.target.value)} placeholder="Tell patients about your clinic…" />
       </Field>
-      <Field label="About section image URL">
-        <input className={inputCls} value={imgUrl} onChange={(e) => setImgUrl(e.target.value)} placeholder="https://… or /uploads/…" />
+      <Field label="About section image">
+        <ImageUploadField value={imgUrl} onChange={setImgUrl} placeholder="About image URL" />
       </Field>
       <Field label="Highlight bullets (✓ checkmarks)">
         <div className="space-y-2">

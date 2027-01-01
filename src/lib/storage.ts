@@ -20,8 +20,10 @@
 import path from 'node:path';
 import fs from 'node:fs/promises';
 import { createReadStream } from 'node:fs';
+import { Readable } from 'node:stream';
 import crypto from 'node:crypto';
 import { env } from './env';
+import { prisma } from './db';
 
 export type PutResult = {
   storageKey: string;     // canonical key, store this in DB
@@ -107,6 +109,64 @@ class LocalStorage implements Storage {
   async delete(storageKey: string): Promise<void> {
     await fs.unlink(path.join(this.root, storageKey)).catch(() => {});
   }
+}
+
+// ---------------------------------------------------------------------------
+// PostgreSQL driver (serverless-safe)
+// ---------------------------------------------------------------------------
+
+class PostgresStorage implements Storage {
+  async put(opts: {
+    clinicId: number;
+    folder: string;
+    filename: string;
+    body: Buffer | Uint8Array;
+    mimeType: string;
+  }): Promise<PutResult> {
+    const key = buildKey(opts.clinicId, opts.folder, opts.filename);
+    const data = Buffer.from(opts.body);
+    await prisma.storedFile.upsert({
+      where: { key },
+      create: {
+        key,
+        contentType: opts.mimeType,
+        data,
+        size: data.byteLength,
+      },
+      update: {
+        contentType: opts.mimeType,
+        data,
+        size: data.byteLength,
+      },
+    });
+    return {
+      storageKey: key,
+      publicUrl: `/api/storage/${encodeURIComponent(key)}`,
+      sizeBytes: data.byteLength,
+      mimeType: opts.mimeType,
+    };
+  }
+
+  async getReadable(storageKey: string): Promise<NodeJS.ReadableStream> {
+    const file = await prisma.storedFile.findUnique({
+      where: { key: storageKey },
+      select: { data: true },
+    });
+    if (!file) throw new Error('Stored file not found');
+    return createReadStreamFromBuffer(file.data);
+  }
+
+  async getSignedUrl(storageKey: string): Promise<string> {
+    return `/api/storage/${encodeURIComponent(storageKey)}`;
+  }
+
+  async delete(storageKey: string): Promise<void> {
+    await prisma.storedFile.deleteMany({ where: { key: storageKey } });
+  }
+}
+
+function createReadStreamFromBuffer(data: Buffer): NodeJS.ReadableStream {
+  return Readable.from(data);
 }
 
 // ---------------------------------------------------------------------------
@@ -201,4 +261,6 @@ class S3Storage implements Storage {
 export const storage: Storage =
   env.STORAGE_DRIVER === 's3'
     ? new S3Storage()
-    : new LocalStorage(env.STORAGE_LOCAL_DIR ?? './uploads');
+    : env.STORAGE_DRIVER === 'postgres'
+      ? new PostgresStorage()
+      : new LocalStorage(env.STORAGE_LOCAL_DIR ?? './uploads');

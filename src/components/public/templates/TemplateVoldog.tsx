@@ -279,7 +279,7 @@ export default function TemplateVoldog({ snap }: { snap: any }) {
                     onMouseEnter={e => (e.currentTarget.style.borderColor = 'var(--color-primary)')}
                     onMouseLeave={e => (e.currentTarget.style.borderColor = '')}>
                     {doc.photoUrl
-                      ? <img src={doc.photoUrl} alt={doc.name} className="w-full h-48 object-cover" />
+                      ? <img src={doc.photoUrl} alt={doc.name} className="w-full aspect-[4/5] object-cover object-top" />
                       : <div className="w-full h-48 flex items-center justify-center text-5xl text-white"
                           style={{ backgroundColor: 'var(--color-primary)' }}>✦</div>
                     }

@@ -1,6 +1,7 @@
 import { handler } from '@/lib/route-handler';
 import { prisma } from '@/lib/db';
 import { NextResponse } from 'next/server';
+import { encryptSecret } from '@/lib/credential-cipher';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -22,6 +23,23 @@ export const GET = handler({ action: 'settings.read' }, async (ctx) => {
 export const PATCH = handler({ action: 'settings.update' }, async (ctx, req) => {
   const body = await req.json().catch(() => ({}));
   const clinicId = ctx.session.clinicId;
+
+  const clinicData: Record<string, unknown> = {};
+  if (body.whatsappPhoneNumberId !== undefined) {
+    clinicData.whatsappPhoneNumberId =
+      typeof body.whatsappPhoneNumberId === 'string'
+        ? body.whatsappPhoneNumberId.trim() || null
+        : null;
+  }
+  if (typeof body.whatsappAccessToken === 'string' && body.whatsappAccessToken.trim()) {
+    clinicData.whatsappAccessToken = encryptSecret(body.whatsappAccessToken.trim());
+  }
+  if (typeof body.whatsappVerifyToken === 'string' && body.whatsappVerifyToken.trim()) {
+    clinicData.whatsappVerifyToken = encryptSecret(body.whatsappVerifyToken.trim());
+  }
+  if (Object.keys(clinicData).length > 0) {
+    await prisma.clinic.update({ where: { id: clinicId }, data: clinicData });
+  }
 
   // ---- Handle customDomain (lives on Clinic, not Settings) ----
   if (body.customDomain !== undefined) {

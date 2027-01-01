@@ -1,5 +1,6 @@
 import { ssrTenant } from '@/lib/ssr-tenant';
 import SettingsEditor from '@/components/cms/SettingsEditor';
+import { getCustomDomainCnameTarget } from '@/lib/env';
 
 export const dynamic = 'force-dynamic';
 
@@ -9,7 +10,13 @@ export default async function SettingsPage() {
     tdb.settings.findFirst(),
     tdb.raw.clinic.findUnique({
       where: { id: session.clinicId },
-      select: { slug: true, customDomain: true },
+      select: {
+        slug: true,
+        customDomain: true,
+        whatsappPhoneNumberId: true,
+        whatsappAccessToken: true,
+        whatsappVerifyToken: true,
+      },
     }),
   ]);
 
@@ -42,6 +49,10 @@ export default async function SettingsPage() {
           heroSubheadline: s?.heroSubheadline ?? '',
           customDomain: clinic?.customDomain ?? null,
           clinicSlug: clinic?.slug ?? '',
+          customDomainCnameTarget: getCustomDomainCnameTarget(),
+          whatsappPhoneNumberId: clinic?.whatsappPhoneNumberId ?? '',
+          whatsappAccessTokenConfigured: !!clinic?.whatsappAccessToken,
+          whatsappVerifyTokenConfigured: !!clinic?.whatsappVerifyToken,
         }}
       />
     </div>
