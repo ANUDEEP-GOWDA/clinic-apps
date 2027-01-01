@@ -1,0 +1,19 @@
+{
+  "name": "clinic-apps",
+  "dockerComposeFile": "docker-compose.yml",
+  "service": "app",
+  "workspaceFolder": "/workspace",
+  "forwardPorts": [3000, 5432],
+  "portsAttributes": {
+    "3000": { "label": "Next.js app", "onAutoForward": "openPreview" }
+  },
+  "postCreateCommand": "cp -n .env.example .env && npm install",
+  "customizations": {
+    "vscode": {
+      "extensions": ["Prisma.prisma", "dbaeumer.vscode-eslint", "esbenp.prettier-vscode"]
+    }
+  },
+  "remoteEnv": {
+    "DATABASE_URL": "postgresql://postgres:devpass@db:5432/clinic_dev"
+  }
+}

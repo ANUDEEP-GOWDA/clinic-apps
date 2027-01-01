@@ -1,4 +1,5 @@
 import { ssrTenant } from '@/lib/ssr-tenant';
+import { formatDateTime } from '@/lib/format-date';
 
 export const dynamic = 'force-dynamic';
 
@@ -48,7 +49,7 @@ export default async function AuditPage({
               rows.map((r:any) => (
                 <tr key={r.id} className="border-t border-slate-100">
                   <td className="p-3 whitespace-nowrap">
-                    {r.createdAt.toLocaleString()}
+                    {formatDateTime(r.createdAt)}
                   </td>
                   <td className="p-3">{r.userId ?? '—'}</td>
                   <td className="p-3 font-mono text-xs">{r.action}</td>

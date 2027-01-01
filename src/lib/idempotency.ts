@@ -46,11 +46,21 @@ export async function withIdempotency<T extends Record<string, unknown>>(
   }
 
   const result = await fn();
-  await prisma.idempotencyKey
-    .create({ data: { key, scope, responseJson: result } })
-    .catch(() => {
-      // Another concurrent request beat us. Read theirs and return that.
-      // This is the rare race-window case.
-    });
+  try {
+    await prisma.idempotencyKey.create({ data: { key, scope, responseJson: result } });
+  } catch {
+    // Another concurrent request with the same key beat us to the insert
+    // (the `key` column is @unique). `fn()` already ran side effects on
+    // both requests by this point — for booking, the DB-level partial
+    // unique index (see 20260824000000_unique_active_slot) turns the loser
+    // into a clean rejection rather than a silent double-booking. For other
+    // idempotency-guarded routes without an equivalent DB constraint, this
+    // window still exists — return the WINNER's stored response so both
+    // callers agree on one outcome instead of each seeing their own.
+    const winner = await prisma.idempotencyKey.findUnique({ where: { key } });
+    if (winner && winner.scope === scope) {
+      return { result: winner.responseJson as T, replayed: true };
+    }
+  }
   return { result, replayed: false };
 }

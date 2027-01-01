@@ -1,5 +1,7 @@
 'use client';
 
+import { useEffect, useMemo, useState } from 'react';
+import { formatDate, formatTime } from '@/lib/format-date';
 import { useEffect, useMemo, useRef, useState } from 'react';
 
 type Doctor = {
@@ -41,11 +43,7 @@ export default function BookingForm({
       const d = new Date(today);
       d.setDate(today.getDate() + i);
       const value = isoDate(d);
-      const label = d.toLocaleDateString('en-US', {
-        weekday: 'short',
-        month: 'short',
-        day: 'numeric',
-      });
+      const label = formatDate(d);
       out.push({ value, label });
     }
     return out;
@@ -162,7 +160,7 @@ export default function BookingForm({
           <div className="grid grid-cols-3 sm:grid-cols-4 gap-2">
             {slots.map((s) => {
               const t = new Date(s.datetime);
-              const label = t.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
+              const label = formatTime(t);
               const sel = selectedSlot === s.datetime;
               return (
                 <button

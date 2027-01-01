@@ -1,10 +1,8 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { prisma } from '@/lib/db';
 import { resolveClinicForPublicRequest } from '@/lib/tenant';
 import { check, clientKey } from '@/lib/rate-limit';
 import { withIdempotency } from '@/lib/idempotency';
-import { log } from '@/lib/log';
-import { getFreeSlots } from '@/lib/slots';
+import { createBooking } from '@/lib/booking';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -54,74 +52,17 @@ export async function POST(req: NextRequest) {
   }
 
   const { result, replayed } = await withIdempotency(req, 'booking', async () => {
-    // Confirm doctor (and optional service) belong to this clinic.
-    const doctor = await prisma.doctor.findFirst({
-      where: { id: body.doctorId, clinicId: clinic.id, active: true },
-    });
-    if (!doctor) return { ok: false as const, error: 'doctor_not_found' };
-
-    const settings = await prisma.settings.findUnique({
-      where: { clinicId: clinic.id },
-      select: { timezone: true },
-    });
-    const freeSlots = await getFreeSlots({
+    return createBooking({
       clinicId: clinic.id,
       doctorId: body.doctorId,
-      date: slotDate,
-      timezone: settings?.timezone || 'Asia/Kolkata',
+      serviceId: body.serviceId ?? null,
+      slotDatetime: slotDate,
+      durationMin: body.durationMin,
+      reasonForVisit: body.reasonForVisit,
+      patientName: body.patient.name,
+      patientPhone: body.patient.phone,
+      source: 'public_booking',
     });
-    const slotIsFree = freeSlots.some((slot) => slot.datetime === slotDate.toISOString());
-    if (!slotIsFree) return { ok: false as const, error: 'slot_unavailable' };
-
-    if (body.serviceId) {
-      const svc = await prisma.service.findFirst({
-        where: { id: body.serviceId, clinicId: clinic.id, active: true },
-      });
-      if (!svc) return { ok: false as const, error: 'service_not_found' };
-    }
-
-    const phone = body.patient.phone.trim();
-    const name = body.patient.name.trim();
-
-    // Patient is unique per (clinic, phone). Upsert.
-    const patient = await prisma.patient.upsert({
-      where: { clinicId_phone: { clinicId: clinic.id, phone } },
-      update: { name },
-      create: { clinicId: clinic.id, name, phone },
-    });
-
-    const card = await prisma.card.create({
-      data: {
-        clinicId: clinic.id,
-        patientId: patient.id,
-        doctorId: body.doctorId,
-        serviceId: body.serviceId ?? null,
-        type: 'request',
-        state: 'active',
-        reasonForVisit: (body.reasonForVisit ?? '').slice(0, 1000),
-        slotDatetime: slotDate,
-        durationMin: body.durationMin || doctor.consultationDurationMin || 15,
-        events: {
-          create: {
-            clinicId: clinic.id,
-            fromType: null,
-            toType: 'request',
-            fromState: null,
-            toState: 'active',
-            payload: { source: 'public_booking' },
-          },
-        },
-      },
-      select: { id: true, publicId: true },
-    });
-
-    log.info('booking.created', {
-      clinicId: clinic.id,
-      cardId: card.id,
-      doctorId: body.doctorId,
-    });
-
-    return { ok: true as const, cardPublicId: card.publicId };
   });
 
   if (!result.ok) {

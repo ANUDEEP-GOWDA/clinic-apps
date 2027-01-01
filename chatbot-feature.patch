@@ -1,0 +1,628 @@
+diff --git a/src/app/(public)/c/[clinicSlug]/layout.tsx b/src/app/(public)/c/[clinicSlug]/layout.tsx
+index 9e1693b..6fa2d79 100644
+--- a/src/app/(public)/c/[clinicSlug]/layout.tsx
++++ b/src/app/(public)/c/[clinicSlug]/layout.tsx
+@@ -4,6 +4,7 @@ import { notFound } from 'next/navigation';
+ import { getPublicSnapshot } from '@/lib/content';
+ import { buildMetadata, buildJsonLd } from '@/lib/seo';
+ import { parseTheme, themeToCssVars } from '@/lib/theme';
++import ChatWidget from '@/components/public/ChatWidget';
+ 
+ export async function generateMetadata({
+   params,
+@@ -38,6 +39,7 @@ export default async function PublicLayout({
+         dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }}
+       />
+       {children}
++      <ChatWidget clinicSlug={params.clinicSlug} />
+     </>
+   );
+ }
+diff --git a/src/app/api/public/chatbot/route.ts b/src/app/api/public/chatbot/route.ts
+new file mode 100644
+index 0000000..1332083
+--- /dev/null
++++ b/src/app/api/public/chatbot/route.ts
+@@ -0,0 +1,123 @@
++import { NextRequest, NextResponse } from 'next/server';
++import { resolveClinicForPublicRequest } from '@/lib/tenant';
++import { check, clientKey } from '@/lib/rate-limit';
++import { env } from '@/lib/env';
++import { log } from '@/lib/log';
++import { TOOL_DEFINITIONS, runTool } from '@/lib/chatbot/tools';
++
++export const runtime = 'nodejs';
++export const dynamic = 'force-dynamic';
++
++type ChatMessage = { role: 'user' | 'assistant'; content: string };
++
++const SYSTEM_PROMPT = `You are the booking assistant embedded on a medical clinic's public website.
++
++Rules:
++- Only answer using information returned by your tools. Never invent clinic hours, doctor names, prices, or appointment availability.
++- To book an appointment you MUST have: a doctor, a specific date+time slot the patient picked from real available slots, the patient's full name, and the patient's phone number — all stated explicitly by the patient in this conversation. Never guess or auto-fill any of these.
++- If the patient asks something unrelated to this clinic (medical advice, other topics), politely redirect them to book an appointment or contact the clinic directly. You are not a medical professional and must not diagnose or give medical advice.
++- Keep responses short and conversational — this is a chat widget, not an essay.
++- If booking fails (e.g. slot_taken), tell the patient plainly and offer to check other times.`;
++
++// Small, fixed cap — this is a widget conversation, not an open-ended chat.
++// Keeps both latency and cost bounded per turn.
++const MAX_TOOL_ROUNDS = 4;
++
++export async function POST(req: NextRequest) {
++  if (!check(clientKey(req, 'chatbot'), { capacity: 20, refillPerMinute: 10 })) {
++    return NextResponse.json({ error: 'rate_limited' }, { status: 429 });
++  }
++
++  if (!env.ANTHROPIC_API_KEY) {
++    return NextResponse.json({ error: 'chatbot_not_configured' }, { status: 503 });
++  }
++
++  const clinic = await resolveClinicForPublicRequest(req);
++  if (!clinic) return NextResponse.json({ error: 'clinic_not_found' }, { status: 404 });
++
++  let body: { messages?: ChatMessage[] };
++  try {
++    body = (await req.json()) as { messages?: ChatMessage[] };
++  } catch {
++    return NextResponse.json({ error: 'invalid_json' }, { status: 400 });
++  }
++
++  const incoming = Array.isArray(body.messages) ? body.messages : [];
++  if (incoming.length === 0) {
++    return NextResponse.json({ error: 'missing_messages' }, { status: 400 });
++  }
++  // Cap conversation length sent per request — the widget resends full
++  // history each turn (see ChatWidget.tsx), so bound it defensively.
++  const trimmed = incoming.slice(-20).map((m) => ({
++    role: m.role,
++    content: String(m.content ?? '').slice(0, 4000),
++  }));
++
++  const anthropicMessages: Array<{ role: 'user' | 'assistant'; content: unknown }> = trimmed.map(
++    (m) => ({ role: m.role, content: m.content })
++  );
++
++  try {
++    let finalText = '';
++    for (let round = 0; round < MAX_TOOL_ROUNDS; round++) {
++      const res = await fetch('https://api.anthropic.com/v1/messages', {
++        method: 'POST',
++        headers: {
++          'Content-Type': 'application/json',
++          'x-api-key': env.ANTHROPIC_API_KEY,
++          'anthropic-version': '2023-06-01',
++        },
++        body: JSON.stringify({
++          model: 'claude-sonnet-4-6',
++          max_tokens: 1024,
++          system: SYSTEM_PROMPT,
++          messages: anthropicMessages,
++          tools: TOOL_DEFINITIONS,
++        }),
++      });
++
++      if (!res.ok) {
++        log.error('chatbot.api_error', { status: res.status, clinicId: clinic.id });
++        return NextResponse.json({ error: 'chatbot_upstream_error' }, { status: 502 });
++      }
++
++      const data = await res.json();
++      const content: Array<Record<string, unknown>> = data.content ?? [];
++
++      const toolUses = content.filter((b) => b.type === 'tool_use');
++      const textBlocks = content.filter((b) => b.type === 'text');
++      finalText = textBlocks.map((b) => b.text as string).join('\n');
++
++      if (toolUses.length === 0 || data.stop_reason !== 'tool_use') {
++        // Model is done — no more tools to run this turn.
++        break;
++      }
++
++      // Record the assistant turn (including tool_use blocks) then run
++      // every requested tool and feed results back for the next round.
++      anthropicMessages.push({ role: 'assistant', content });
++
++      const toolResults = await Promise.all(
++        toolUses.map(async (tu) => {
++          const result = await runTool(
++            tu.name as string,
++            (tu.input as Record<string, unknown>) ?? {},
++            { clinicId: clinic.id }
++          );
++          return {
++            type: 'tool_result',
++            tool_use_id: tu.id as string,
++            content: JSON.stringify(result),
++          };
++        })
++      );
++
++      anthropicMessages.push({ role: 'user', content: toolResults });
++    }
++
++    return NextResponse.json({ reply: finalText || "Sorry, I couldn't process that — could you rephrase?" });
++  } catch (e) {
++    log.error('chatbot.exception', { err: String(e), clinicId: clinic.id });
++    return NextResponse.json({ error: 'internal_error' }, { status: 500 });
++  }
++}
+diff --git a/src/components/public/ChatWidget.tsx b/src/components/public/ChatWidget.tsx
+new file mode 100644
+index 0000000..8638408
+--- /dev/null
++++ b/src/components/public/ChatWidget.tsx
+@@ -0,0 +1,151 @@
++'use client';
++
++import { useEffect, useRef, useState } from 'react';
++
++type Message = { role: 'user' | 'assistant'; content: string };
++
++const GREETING: Message = {
++  role: 'assistant',
++  content: "Hi! I can answer questions about the clinic or help you book an appointment. What can I help with?",
++};
++
++export default function ChatWidget({ clinicSlug }: { clinicSlug: string }) {
++  const [open, setOpen] = useState(false);
++  const [messages, setMessages] = useState<Message[]>([GREETING]);
++  const [input, setInput] = useState('');
++  const [sending, setSending] = useState(false);
++  const [error, setError] = useState<string | null>(null);
++  const [unavailable, setUnavailable] = useState(false);
++  const scrollRef = useRef<HTMLDivElement>(null);
++
++  useEffect(() => {
++    scrollRef.current?.scrollTo({ top: scrollRef.current.scrollHeight, behavior: 'smooth' });
++  }, [messages, open]);
++
++  async function send() {
++    const text = input.trim();
++    if (!text || sending) return;
++
++    const next = [...messages, { role: 'user' as const, content: text }];
++    setMessages(next);
++    setInput('');
++    setSending(true);
++    setError(null);
++
++    try {
++      const res = await fetch(`/api/public/chatbot?clinic=${encodeURIComponent(clinicSlug)}`, {
++        method: 'POST',
++        headers: { 'Content-Type': 'application/json' },
++        body: JSON.stringify({ messages: next }),
++      });
++
++      if (res.status === 503) {
++        setUnavailable(true);
++        setSending(false);
++        return;
++      }
++      if (res.status === 429) {
++        setError("You're sending messages a bit fast — give it a moment and try again.");
++        setSending(false);
++        return;
++      }
++      if (!res.ok) {
++        setError('Something went wrong. Please try again, or call the clinic directly.');
++        setSending(false);
++        return;
++      }
++
++      const data = (await res.json()) as { reply: string };
++      setMessages((prev) => [...prev, { role: 'assistant', content: data.reply }]);
++    } catch {
++      setError('Network error. Please try again.');
++    } finally {
++      setSending(false);
++    }
++  }
++
++  if (unavailable) return null; // no key configured — fail silently, no broken UI for visitors
++
++  return (
++    <div className="fixed bottom-5 right-5 z-50">
++      {open ? (
++        <div className="w-[92vw] max-w-sm h-[70vh] max-h-[560px] bg-white rounded-2xl shadow-2xl border border-slate-200 flex flex-col overflow-hidden">
++          <div
++            className="px-4 py-3 flex items-center justify-between text-white"
++            style={{ backgroundColor: 'var(--color-primary, #0f172a)' }}
++          >
++            <span className="font-medium text-sm">Chat with us</span>
++            <button
++              type="button"
++              onClick={() => setOpen(false)}
++              aria-label="Close chat"
++              className="text-white/80 hover:text-white text-lg leading-none"
++            >
++              ×
++            </button>
++          </div>
++
++          <div ref={scrollRef} className="flex-1 overflow-y-auto px-3 py-3 space-y-2 bg-slate-50">
++            {messages.map((m, i) => (
++              <div key={i} className={`flex ${m.role === 'user' ? 'justify-end' : 'justify-start'}`}>
++                <div
++                  className={`max-w-[85%] rounded-xl px-3 py-2 text-sm whitespace-pre-wrap ${
++                    m.role === 'user'
++                      ? 'text-white rounded-br-sm'
++                      : 'bg-white border border-slate-200 text-slate-800 rounded-bl-sm'
++                  }`}
++                  style={m.role === 'user' ? { backgroundColor: 'var(--color-primary, #0f172a)' } : undefined}
++                >
++                  {m.content}
++                </div>
++              </div>
++            ))}
++            {sending ? (
++              <div className="flex justify-start">
++                <div className="bg-white border border-slate-200 rounded-xl rounded-bl-sm px-3 py-2 text-sm text-slate-400">
++                  Typing…
++                </div>
++              </div>
++            ) : null}
++            {error ? <p className="text-xs text-red-600 px-1">{error}</p> : null}
++          </div>
++
++          <div className="border-t border-slate-200 p-2 flex gap-2 bg-white">
++            <input
++              value={input}
++              onChange={(e) => setInput(e.target.value)}
++              onKeyDown={(e) => {
++                if (e.key === 'Enter' && !e.shiftKey) {
++                  e.preventDefault();
++                  send();
++                }
++              }}
++              placeholder="Type a message…"
++              disabled={sending}
++              className="flex-1 min-w-0 rounded-lg border border-slate-200 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-slate-300"
++            />
++            <button
++              type="button"
++              onClick={send}
++              disabled={sending || !input.trim()}
++              className="rounded-lg px-3 py-2 text-sm font-medium text-white disabled:opacity-50"
++              style={{ backgroundColor: 'var(--color-primary, #0f172a)' }}
++            >
++              Send
++            </button>
++          </div>
++        </div>
++      ) : (
++        <button
++          type="button"
++          onClick={() => setOpen(true)}
++          aria-label="Open chat"
++          className="rounded-full w-14 h-14 shadow-xl text-white flex items-center justify-center text-2xl hover:scale-105 transition"
++          style={{ backgroundColor: 'var(--color-primary, #0f172a)' }}
++        >
++          💬
++        </button>
++      )}
++    </div>
++  );
++}
+diff --git a/src/lib/booking.ts b/src/lib/booking.ts
+new file mode 100644
+index 0000000..7d3a1b2
+--- /dev/null
++++ b/src/lib/booking.ts
+@@ -0,0 +1,122 @@
++import { prisma } from '@/lib/db';
++import { normalizePhone } from '@/lib/phone';
++import { log } from '@/lib/log';
++
++export type CreateBookingInput = {
++  clinicId: number;
++  doctorId: number;
++  serviceId?: number | null;
++  slotDatetime: Date;
++  durationMin?: number;
++  reasonForVisit?: string;
++  patientName: string;
++  patientPhone: string;
++  source: string; // 'public_booking' | 'chatbot' | ... — recorded on the CardEvent
++};
++
++export type CreateBookingResult =
++  | { ok: true; cardPublicId: string }
++  | { ok: false; error: string };
++
++/**
++ * Core booking-creation logic. Pulled out of the HTTP route so it has
++ * exactly one implementation — the double-booking guard, phone
++ * normalization, and DB-constraint fallback all live here once, instead of
++ * being reimplemented (and potentially drifting) in every caller.
++ *
++ * Callers still own their own request-level concerns: rate limiting,
++ * idempotency keys, and auth are HTTP/channel-specific and stay in the
++ * caller (see api/public/booking/route.ts and the chatbot tool).
++ */
++export async function createBooking(input: CreateBookingInput): Promise<CreateBookingResult> {
++  const {
++    clinicId,
++    doctorId,
++    serviceId,
++    slotDatetime,
++    durationMin,
++    reasonForVisit,
++    patientName,
++    patientPhone,
++    source,
++  } = input;
++
++  if (isNaN(slotDatetime.getTime())) return { ok: false, error: 'invalid_slot' };
++  if (slotDatetime.getTime() < Date.now() - 60_000) {
++    return { ok: false, error: 'slot_in_past' };
++  }
++
++  const doctor = await prisma.doctor.findFirst({
++    where: { id: doctorId, clinicId, active: true },
++  });
++  if (!doctor) return { ok: false, error: 'doctor_not_found' };
++
++  if (serviceId) {
++    const svc = await prisma.service.findFirst({
++      where: { id: serviceId, clinicId, active: true },
++    });
++    if (!svc) return { ok: false, error: 'service_not_found' };
++  }
++
++  const phone = normalizePhone(patientPhone);
++  const name = patientName.trim();
++  if (!phone) return { ok: false, error: 'invalid_phone' };
++  if (!name) return { ok: false, error: 'invalid_name' };
++
++  const patient = await prisma.patient.upsert({
++    where: { clinicId_phone: { clinicId, phone } },
++    update: { name },
++    create: { clinicId, name, phone },
++  });
++
++  // See booking/route.ts for the full explanation — app-level check plus a
++  // DB-level partial unique index is what actually closes the race.
++  const conflict = await prisma.card.findFirst({
++    where: {
++      clinicId,
++      doctorId,
++      slotDatetime,
++      state: 'active',
++      type: { in: ['request', 'appointment'] },
++    },
++    select: { id: true },
++  });
++  if (conflict) return { ok: false, error: 'slot_taken' };
++
++  let card;
++  try {
++    card = await prisma.card.create({
++      data: {
++        clinicId,
++        patientId: patient.id,
++        doctorId,
++        serviceId: serviceId ?? null,
++        type: 'request',
++        state: 'active',
++        reasonForVisit: (reasonForVisit ?? '').slice(0, 1000),
++        slotDatetime,
++        durationMin: durationMin || doctor.consultationDurationMin || 15,
++        events: {
++          create: {
++            clinicId,
++            fromType: null,
++            toType: 'request',
++            fromState: null,
++            toState: 'active',
++            payload: { source },
++          },
++        },
++      },
++      select: { id: true, publicId: true },
++    });
++  } catch (e) {
++    if (String((e as { code?: string }).code) === 'P2002') {
++      return { ok: false, error: 'slot_taken' };
++    }
++    throw e;
++  }
++
++  log.info('booking.created', { clinicId, cardId: card.id, doctorId, source });
++
++  return { ok: true, cardPublicId: card.publicId };
++}
+diff --git a/src/lib/chatbot/tools.ts b/src/lib/chatbot/tools.ts
+new file mode 100644
+index 0000000..9066648
+--- /dev/null
++++ b/src/lib/chatbot/tools.ts
+@@ -0,0 +1,158 @@
++import { prisma } from '@/lib/db';
++import { getFreeSlots } from '@/lib/slots';
++import { createBooking } from '@/lib/booking';
++import { formatDate, formatTime } from '@/lib/format-date';
++
++/**
++ * Chatbot tool layer.
++ *
++ * The LLM never gets direct database access — it can only call these
++ * specific, narrow functions, every one of them scoped to a single
++ * clinicId resolved server-side from the URL (never trusted from the
++ * conversation). This is the same trust boundary the public booking route
++ * already uses (see resolveClinicForPublicRequest) — the bot is just
++ * another public, anonymous caller with the same limits.
++ *
++ * Deliberately NOT exposed to this bot: any other patient's data, any
++ * clinic other than the one the widget is embedded on, any write other
++ * than creating a new booking request. A staff-facing bot (future work)
++ * would get a different, wider toolset behind real authentication —
++ * this file is patient-facing only.
++ */
++
++export type ToolContext = { clinicId: number };
++
++export const TOOL_DEFINITIONS = [
++  {
++    name: 'get_clinic_info',
++    description:
++      "Get the clinic's name, address, phone, working hours, and about text. Use this for any question about hours, location, contact info, or general clinic info.",
++    input_schema: { type: 'object' as const, properties: {}, required: [] },
++  },
++  {
++    name: 'list_services_and_doctors',
++    description:
++      'List the services the clinic offers and the doctors available, including consultation duration. Use this to answer questions about what the clinic treats, pricing hints, or who the doctors are, and to find IDs needed for booking.',
++    input_schema: { type: 'object' as const, properties: {}, required: [] },
++  },
++  {
++    name: 'get_available_slots',
++    description:
++      'Get free appointment slots for a specific doctor on a specific date. Call list_services_and_doctors first if you do not already know the doctorId.',
++    input_schema: {
++      type: 'object' as const,
++      properties: {
++        doctorId: { type: 'number', description: 'The doctor ID from list_services_and_doctors' },
++        date: { type: 'string', description: 'Date in YYYY-MM-DD format' },
++      },
++      required: ['doctorId', 'date'],
++    },
++  },
++  {
++    name: 'book_appointment',
++    description:
++      "Book an appointment. Only call this after confirming the doctor, date, time, and getting the patient's name and phone number from them explicitly in the conversation — never invent or guess these values.",
++    input_schema: {
++      type: 'object' as const,
++      properties: {
++        doctorId: { type: 'number' },
++        serviceId: { type: 'number', description: 'Optional' },
++        slotDatetime: { type: 'string', description: 'ISO datetime of the chosen slot, exactly as returned by get_available_slots' },
++        patientName: { type: 'string' },
++        patientPhone: { type: 'string' },
++        reasonForVisit: { type: 'string', description: 'Optional, brief' },
++      },
++      required: ['doctorId', 'slotDatetime', 'patientName', 'patientPhone'],
++    },
++  },
++];
++
++export async function runTool(
++  name: string,
++  input: Record<string, unknown>,
++  ctx: ToolContext
++): Promise<unknown> {
++  switch (name) {
++    case 'get_clinic_info': {
++      const [clinic, settings] = await Promise.all([
++        prisma.clinic.findUnique({ where: { id: ctx.clinicId }, select: { name: true } }),
++        prisma.settings.findUnique({ where: { clinicId: ctx.clinicId } }),
++      ]);
++      return {
++        name: clinic?.name,
++        tagline: settings?.tagline,
++        about: settings?.about,
++        address: settings?.address,
++        phone: settings?.phone,
++        email: settings?.email,
++        workingHours: settings?.workingHours,
++      };
++    }
++
++    case 'list_services_and_doctors': {
++      const [services, doctors] = await Promise.all([
++        prisma.service.findMany({
++          where: { clinicId: ctx.clinicId, active: true },
++          select: { id: true, name: true, description: true },
++          orderBy: { displayOrder: 'asc' },
++        }),
++        prisma.doctor.findMany({
++          where: { clinicId: ctx.clinicId, active: true, acceptingAppointments: true },
++          select: {
++            id: true,
++            name: true,
++            specialties: true,
++            qualifications: true,
++            consultationDurationMin: true,
++          },
++          orderBy: { displayOrder: 'asc' },
++        }),
++      ]);
++      return { services, doctors };
++    }
++
++    case 'get_available_slots': {
++      const doctorId = Number(input.doctorId);
++      const dateStr = String(input.date ?? '');
++      const [y, m, d] = dateStr.split('-').map(Number);
++      if (!doctorId || !y || !m || !d) return { error: 'invalid_input' };
++
++      const settings = await prisma.settings.findUnique({ where: { clinicId: ctx.clinicId } });
++      const tz = settings?.timezone || 'Asia/Kolkata';
++      const anchor = new Date(Date.UTC(y, m - 1, d, 12, 0, 0));
++
++      const slots = await getFreeSlots({ clinicId: ctx.clinicId, doctorId, date: anchor, timezone: tz });
++      // Give the model human-readable labels too, so it doesn't have to
++      // reason about ISO strings when talking to the patient.
++      return {
++        date: formatDate(anchor),
++        slots: slots.map((s) => ({ datetime: s.datetime, label: formatTime(s.datetime) })),
++      };
++    }
++
++    case 'book_appointment': {
++      const doctorId = Number(input.doctorId);
++      const slotDatetime = new Date(String(input.slotDatetime ?? ''));
++      const patientName = String(input.patientName ?? '');
++      const patientPhone = String(input.patientPhone ?? '');
++      if (!doctorId || isNaN(slotDatetime.getTime()) || !patientName || !patientPhone) {
++        return { error: 'invalid_input' };
++      }
++
++      const result = await createBooking({
++        clinicId: ctx.clinicId,
++        doctorId,
++        serviceId: input.serviceId ? Number(input.serviceId) : null,
++        slotDatetime,
++        reasonForVisit: input.reasonForVisit ? String(input.reasonForVisit) : undefined,
++        patientName,
++        patientPhone,
++        source: 'chatbot',
++      });
++      return result;
++    }
++
++    default:
++      return { error: 'unknown_tool' };
++  }
++}
+diff --git a/src/lib/env.ts b/src/lib/env.ts
+index 7a9e17f..5aa50bb 100644
+--- a/src/lib/env.ts
++++ b/src/lib/env.ts
+@@ -36,6 +36,9 @@ type EnvSchema = {
+   RAZORPAY_KEY_ID?: string;
+   RAZORPAY_KEY_SECRET?: string;
+   RAZORPAY_WEBHOOK_SECRET?: string;
++
++  // Chatbot (optional — widget shows a "not configured" state if unset)
++  ANTHROPIC_API_KEY?: string;
+ };
+ 
+ function required(name: string, value: string | undefined, minLen = 1): string {
+@@ -85,6 +88,7 @@ function loadEnv(): EnvSchema {
+       RAZORPAY_KEY_ID: envSource.RAZORPAY_KEY_ID,
+       RAZORPAY_KEY_SECRET: envSource.RAZORPAY_KEY_SECRET,
+       RAZORPAY_WEBHOOK_SECRET: envSource.RAZORPAY_WEBHOOK_SECRET,
++      ANTHROPIC_API_KEY: envSource.ANTHROPIC_API_KEY,
+     } as EnvSchema;
+   }
+ 
+@@ -111,6 +115,7 @@ function loadEnv(): EnvSchema {
+     RAZORPAY_KEY_ID: optional(envSource.RAZORPAY_KEY_ID),
+     RAZORPAY_KEY_SECRET: optional(envSource.RAZORPAY_KEY_SECRET),
+     RAZORPAY_WEBHOOK_SECRET: optional(envSource.RAZORPAY_WEBHOOK_SECRET),
++    ANTHROPIC_API_KEY: optional(envSource.ANTHROPIC_API_KEY),
+   };
+ 
+   return validatedEnv;

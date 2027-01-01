@@ -2,6 +2,7 @@
 
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
+import { formatDateTime } from '@/lib/format-date';
 
 type LastStatus = { action: string; createdAt: string; payload: string } | null;
 
@@ -45,7 +46,7 @@ export default function BackupPanel({ lastStatus }: { lastStatus: LastStatus }) 
                 {lastStatus.action}
               </span>
             </div>
-            <div className="text-slate-500">{new Date(lastStatus.createdAt).toLocaleString()}</div>
+            <div className="text-slate-500">{formatDateTime(lastStatus.createdAt)}</div>
           </div>
         ) : (
           <p className="text-sm text-slate-500">No backups have run yet.</p>

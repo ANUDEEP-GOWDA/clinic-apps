@@ -3,6 +3,7 @@
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import type { CardViewModel } from './card-view-types';
+import { formatDateTime } from '@/lib/format-date';
 
 type Props = {
   card: CardViewModel;
@@ -106,7 +107,7 @@ export default function ConsultationCardView({ card, consultation, attachments }
         <h2 className="text-lg font-semibold">Consultation</h2>
         <p className="text-sm text-slate-500">
           {card.patient.name} · {card.doctor.name} ·{' '}
-          {card.slotDatetime ? new Date(card.slotDatetime).toLocaleString() : '—'}
+          {card.slotDatetime ? formatDateTime(card.slotDatetime) : '—'}
         </p>
       </div>
 

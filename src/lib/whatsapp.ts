@@ -18,6 +18,7 @@
 import { prisma } from './db';
 import { env } from './env';
 import { log } from './log';
+import { normalizePhone } from './phone';
 import { decryptSecret } from './credential-cipher';
 
 type SendResult = { ok: true; waMessageId?: string } | { ok: false; error: string };
@@ -54,6 +55,8 @@ async function endpoint(clinicId: number): Promise<{ url: string; token: string 
   };
 }
 
+async function rawSend(body: Record<string, unknown>): Promise<SendResult> {
+  const ep = endpoint();
 function normalizePhone(phone: string): string {
   return phone.replace(/[^\d+]/g, '');
 }
@@ -93,6 +96,9 @@ export async function sendTemplate(opts: {
   patientId?: number;
   cardId?: number;
 }): Promise<SendResult> {
+  const to = normalizePhone(opts.phone);
+  if (!to) return { ok: false, error: 'invalid_phone' };
+
   const lang = opts.language ?? 'en_US';
   const components: Array<Record<string, unknown>> = [];
 
@@ -113,7 +119,7 @@ export async function sendTemplate(opts: {
 
   const result = await rawSend(opts.clinicId, {
     messaging_product: 'whatsapp',
-    to: normalizePhone(opts.phone),
+    to,
     type: 'template',
     template: {
       name: opts.templateName,
@@ -146,9 +152,13 @@ export async function sendText(opts: {
   patientId?: number;
   cardId?: number;
 }): Promise<SendResult> {
+  const to = normalizePhone(opts.phone);
+  if (!to) return { ok: false, error: 'invalid_phone' };
+
+  const result = await rawSend({
   const result = await rawSend(opts.clinicId, {
     messaging_product: 'whatsapp',
-    to: normalizePhone(opts.phone),
+    to,
     type: 'text',
     text: { body: opts.text },
   });

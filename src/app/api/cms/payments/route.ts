@@ -1,5 +1,6 @@
 import { handler } from '@/lib/route-handler';
 import { createPaymentLink, isConfigured, rupeesFromPaise } from '@/lib/razorpay';
+import { toDisplayPhone } from '@/lib/phone';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -118,7 +119,9 @@ export const POST = handler({ action: 'payment.create' }, async (ctx, req) => {
       currency,
       description,
       customerName: patient.name,
-      customerPhone: patient.phone,
+      // patient.phone is stored as bare E.164 digits (see lib/phone.ts);
+      // Razorpay's customer.contact wants a leading "+".
+      customerPhone: toDisplayPhone(patient.phone),
       notes: {
         billNumber: (payment as any).billNumber,
         clinicId: String(ctx.session.clinicId),

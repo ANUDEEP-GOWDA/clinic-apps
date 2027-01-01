@@ -2,6 +2,7 @@
 
 import Link from 'next/link';
 import { useMemo, useState } from 'react';
+import { formatDateTime } from '@/lib/format-date';
 
 type CardLite = {
   id: number;
@@ -103,15 +104,7 @@ function Column({ title, cards, accent }: { title: string; cards: CardLite[]; ac
 }
 
 function CardItem({ card }: { card: CardLite }) {
-  const when = card.slotDatetime
-    ? new Date(card.slotDatetime).toLocaleString('en-US', {
-        weekday: 'short',
-        month: 'short',
-        day: 'numeric',
-        hour: 'numeric',
-        minute: '2-digit',
-      })
-    : '—';
+  const when = card.slotDatetime ? formatDateTime(card.slotDatetime) : '—';
   return (
     <Link
       href={`/cms/cards/${card.id}`}

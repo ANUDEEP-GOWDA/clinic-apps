@@ -3,6 +3,7 @@
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import type { CardViewModel } from './card-view-types';
+import { formatDateTime } from '@/lib/format-date';
 
 export default function RequestCardView({ card }: { card: CardViewModel }) {
   const router = useRouter();
@@ -12,11 +13,7 @@ export default function RequestCardView({ card }: { card: CardViewModel }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const slotLabel = card.slotDatetime
-    ? new Date(card.slotDatetime).toLocaleString('en-US', {
-        weekday: 'long', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit',
-      })
-    : '—';
+  const slotLabel = card.slotDatetime ? formatDateTime(card.slotDatetime) : '—';
 
   async function action(body: Record<string, unknown>) {
     setBusy(true);

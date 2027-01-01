@@ -130,10 +130,15 @@ async function handleMessage(m: WaMessage) {
   }
 
   if (m.type === 'text' && m.text?.body && phone) {
+    // Meta sends `from` as bare E.164 digits with country code. Match against
+    // patient.phone using the same normalized shape it's stored in — see
+    // lib/phone.ts for why this matters.
+    const normalizedPhone = normalizePhone(phone) ?? phone;
+
     // Find a patient with this phone. If multiple clinics share a patient
     // phone (rare but possible), log against ALL — each clinic should see it.
     const patients = await prisma.patient.findMany({
-      where: { phone },
+      where: { phone: normalizedPhone },
       select: { id: true, clinicId: true },
     });
 
